@@ -1,10 +1,12 @@
 extends Control
-## PUBG / COD Mobile style 3D Touch HUD for DEAD COVER v2.0.
-## Fixed responsive right-edge anchoring, clean non-overlapping bars, dynamic crosshair,
-## left move joystick, right swipe-to-look camera, TPP/FPP & GFX tier toggles!
+## PUBG / COD Mobile style 3D Touch HUD for DEAD COVER v3.0.
+## Includes Top Compass, ADS Scope/Red-Dot, Crouch, Jump, Fire, Reload, Survival items,
+## Clean right-edge anchoring, Spawn Shield badge, and high-contrast Spectate pill!
 
 signal action_reload
 signal action_jump
+signal action_crouch_toggle
+signal action_ads_toggle
 signal action_medkit
 signal action_food
 signal action_antidote
@@ -31,6 +33,8 @@ var _left_knob: Vector2 = Vector2.ZERO
 const JOY_RADIUS: float = 70.0
 
 var _fire_btn: Button
+var _ads_btn: Button
+var _crouch_btn: Button
 var _reload_btn: Button
 var _jump_btn: Button
 var _med_btn: Button
@@ -42,7 +46,7 @@ var _gfx_btn: Button
 var _mute_btn: Button
 var _pause_btn: Button
 
-var _spectate_bar: HBoxContainer
+var _spectate_pill: PanelContainer
 var _spectate_lbl: Label
 var _pause_panel: PanelContainer
 var _over_panel: PanelContainer
@@ -77,13 +81,13 @@ func _make_btn(txt: String, bg: Color, border: Color, sz: Vector2, fs: int = 13)
 	b.add_theme_color_override("font_color", Color.WHITE)
 	b.add_theme_stylebox_override("normal", _make_style(bg, border, int(minf(sz.x, sz.y) * 0.28), 2))
 	b.add_theme_stylebox_override("hover", _make_style(bg.lightened(0.12), border, int(minf(sz.x, sz.y) * 0.28), 2))
-	b.add_theme_stylebox_override("pressed", _make_style(bg.lightened(0.26), Color.WHITE, int(minf(sz.x, sz.y) * 0.28), 3))
+	b.add_theme_stylebox_override("pressed", _make_style(bg.lightened(0.28), Color.WHITE, int(minf(sz.x, sz.y) * 0.28), 3))
 	add_child(b)
 	return b
 
 
 func _build_buttons() -> void:
-	_fire_btn = _make_btn("FIRE", Color(0.86, 0.24, 0.16, 0.88), Color(1.0, 0.78, 0.34), Vector2(106, 106), 20)
+	_fire_btn = _make_btn("FIRE", Color(0.86, 0.24, 0.16, 0.88), Color(1.0, 0.78, 0.34), Vector2(104, 104), 20)
 	_fire_btn.button_down.connect(func():
 		fire_held = true
 		action_fire_changed.emit(true)
@@ -93,19 +97,25 @@ func _build_buttons() -> void:
 		action_fire_changed.emit(false)
 	)
 
-	_jump_btn = _make_btn("JUMP", Color(0.18, 0.28, 0.38, 0.82), Color(0.55, 0.82, 1.0), Vector2(74, 58), 13)
+	_ads_btn = _make_btn("SCOPE", Color(0.18, 0.28, 0.42, 0.86), Color(0.55, 0.86, 1.0), Vector2(72, 54), 12)
+	_ads_btn.pressed.connect(func(): action_ads_toggle.emit())
+
+	_jump_btn = _make_btn("JUMP", Color(0.18, 0.26, 0.34, 0.82), Color(0.65, 0.85, 1.0), Vector2(68, 54), 12)
 	_jump_btn.pressed.connect(func(): action_jump.emit())
 
-	_reload_btn = _make_btn("RELOAD", Color(0.16, 0.20, 0.28, 0.84), Color(0.82, 0.88, 0.98), Vector2(82, 48), 12)
+	_crouch_btn = _make_btn("CROUCH", Color(0.24, 0.26, 0.20, 0.84), Color(0.88, 0.82, 0.48), Vector2(76, 48), 11)
+	_crouch_btn.pressed.connect(func(): action_crouch_toggle.emit())
+
+	_reload_btn = _make_btn("RELOAD", Color(0.16, 0.20, 0.28, 0.84), Color(0.82, 0.88, 0.98), Vector2(78, 46), 11)
 	_reload_btn.pressed.connect(func(): action_reload.emit())
 
-	_med_btn = _make_btn("MED\n0", Color(0.12, 0.36, 0.22, 0.88), Color(0.32, 0.96, 0.56), Vector2(68, 56), 12)
+	_med_btn = _make_btn("MED\n0", Color(0.12, 0.36, 0.22, 0.88), Color(0.32, 0.96, 0.56), Vector2(64, 52), 11)
 	_med_btn.pressed.connect(func(): action_medkit.emit())
 
-	_food_btn = _make_btn("FOOD\n0", Color(0.38, 0.20, 0.12, 0.88), Color(0.98, 0.58, 0.34), Vector2(68, 56), 12)
+	_food_btn = _make_btn("FOOD\n0", Color(0.38, 0.20, 0.12, 0.88), Color(0.98, 0.58, 0.34), Vector2(64, 52), 11)
 	_food_btn.pressed.connect(func(): action_food.emit())
 
-	_anti_btn = _make_btn("CURE\n0", Color(0.10, 0.34, 0.36, 0.88), Color(0.38, 0.98, 0.92), Vector2(68, 56), 12)
+	_anti_btn = _make_btn("CURE\n0", Color(0.10, 0.34, 0.36, 0.88), Color(0.38, 0.98, 0.92), Vector2(64, 52), 11)
 	_anti_btn.pressed.connect(func(): action_antidote.emit())
 
 	_revive_btn = _make_btn("HOLD\nREVIVE", Color(0.14, 0.52, 0.26, 0.96), Color(0.56, 1.0, 0.66), Vector2(158, 64), 16)
@@ -119,49 +129,52 @@ func _build_buttons() -> void:
 		action_revive_changed.emit(false)
 	)
 
-	# Top-right utility buttons (properly anchored right!)
-	_cam_btn = _make_btn("TPP", Color(0.16, 0.24, 0.36, 0.86), Color(0.45, 0.78, 1.0), Vector2(58, 36), 12)
+	_cam_btn = _make_btn("TPP", Color(0.16, 0.24, 0.36, 0.88), Color(0.45, 0.78, 1.0), Vector2(58, 34), 12)
 	_cam_btn.pressed.connect(func(): action_toggle_fpp.emit())
 
-	_gfx_btn = _make_btn("MED", Color(0.24, 0.20, 0.32, 0.86), Color(0.76, 0.58, 1.0), Vector2(62, 36), 12)
+	_gfx_btn = _make_btn("HIGH", Color(0.24, 0.20, 0.34, 0.88), Color(0.76, 0.58, 1.0), Vector2(62, 34), 12)
 	_gfx_btn.pressed.connect(func(): action_cycle_gfx.emit())
 
-	_mute_btn = _make_btn("SFX", Color(0.14, 0.16, 0.22, 0.86), Color(0.58, 0.68, 0.84), Vector2(54, 36), 12)
+	_mute_btn = _make_btn("SFX", Color(0.14, 0.16, 0.22, 0.88), Color(0.58, 0.68, 0.84), Vector2(54, 34), 12)
 	_mute_btn.pressed.connect(func():
 		var m := AudioManager.toggle_mute()
 		_mute_btn.text = "MUTE" if m else "SFX"
 	)
 
-	_pause_btn = _make_btn("II", Color(0.14, 0.16, 0.22, 0.86), Color(0.92, 0.72, 0.34), Vector2(44, 36), 14)
+	_pause_btn = _make_btn("II", Color(0.14, 0.16, 0.22, 0.88), Color(0.92, 0.72, 0.34), Vector2(44, 34), 14)
 	_pause_btn.pressed.connect(func(): action_pause.emit())
 
-	# Spectate bar
-	_spectate_bar = HBoxContainer.new()
-	_spectate_bar.visible = false
-	_spectate_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_spectate_bar.offset_left = -220
-	_spectate_bar.offset_right = 220
-	_spectate_bar.offset_top = -88
-	_spectate_bar.offset_bottom = -28
-	_spectate_bar.add_theme_constant_override("separation", 12)
-	add_child(_spectate_bar)
+	# High-contrast Spectate Pill (fixes bright background readability!)
+	_spectate_pill = PanelContainer.new()
+	_spectate_pill.visible = false
+	_spectate_pill.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_spectate_pill.offset_left = -225
+	_spectate_pill.offset_right = 225
+	_spectate_pill.offset_top = -84
+	_spectate_pill.offset_bottom = -20
+	_spectate_pill.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.12, 0.90), Color(0.98, 0.78, 0.32), 14, 2))
+	add_child(_spectate_pill)
+
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 12)
+	_spectate_pill.add_child(sh)
 
 	_spectate_lbl = Label.new()
 	_spectate_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_spectate_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_spectate_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_spectate_lbl.add_theme_font_size_override("font_size", 18)
-	_spectate_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
-	_spectate_bar.add_child(_spectate_lbl)
+	_spectate_lbl.add_theme_font_size_override("font_size", 17)
+	_spectate_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	sh.add_child(_spectate_lbl)
 
 	var next_cam := Button.new()
 	next_cam.text = "NEXT CAM >"
-	next_cam.custom_minimum_size = Vector2(138, 46)
-	next_cam.add_theme_stylebox_override("normal", _make_style(Color(0.18, 0.28, 0.42, 0.94), Color(0.45, 0.78, 1.0), 10, 2))
+	next_cam.custom_minimum_size = Vector2(126, 42)
+	next_cam.add_theme_stylebox_override("normal", _make_style(Color(0.18, 0.30, 0.46, 0.96), Color(0.45, 0.78, 1.0), 10, 2))
 	next_cam.pressed.connect(func(): action_next_spectate.emit())
-	_spectate_bar.add_child(next_cam)
+	sh.add_child(next_cam)
 
-	# Pause panel
+	# Pause Panel
 	_pause_panel = PanelContainer.new()
 	_pause_panel.visible = false
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -194,7 +207,7 @@ func _build_buttons() -> void:
 		)
 		pv.add_child(b)
 
-	# Match Over panel
+	# Match Over Panel
 	_over_panel = PanelContainer.new()
 	_over_panel.visible = false
 	_over_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -239,20 +252,21 @@ func _layout_dynamic_buttons() -> void:
 	var vp := get_viewport_rect().size
 	if vp.x < 100.0:
 		return
-	# Top-right neatly aligned bar (NO floating pause button!)
-	_pause_btn.position = Vector2(vp.x - 58, 12)
-	_mute_btn.position = Vector2(vp.x - 118, 12)
-	_gfx_btn.position = Vector2(vp.x - 186, 12)
-	_cam_btn.position = Vector2(vp.x - 250, 12)
+	_pause_btn.position = Vector2(vp.x - 56, 10)
+	_mute_btn.position = Vector2(vp.x - 114, 10)
+	_gfx_btn.position = Vector2(vp.x - 180, 10)
+	_cam_btn.position = Vector2(vp.x - 242, 10)
 
-	# Bottom-right PUBG-style action cluster
-	_fire_btn.position = Vector2(vp.x - 134, vp.y - 164)
-	_jump_btn.position = Vector2(vp.x - 94, vp.y - 236)
-	_reload_btn.position = Vector2(vp.x - 228, vp.y - 102)
-	_med_btn.position = Vector2(vp.x - 224, vp.y - 168)
-	_food_btn.position = Vector2(vp.x - 302, vp.y - 104)
-	_anti_btn.position = Vector2(vp.x - 302, vp.y - 168)
-	_revive_btn.position = Vector2(vp.x * 0.5 - 79, vp.y - 184)
+	# Bottom-right PUBG cluster
+	_fire_btn.position = Vector2(vp.x - 128, vp.y - 160)
+	_ads_btn.position = Vector2(vp.x - 170, vp.y - 226)
+	_jump_btn.position = Vector2(vp.x - 86, vp.y - 226)
+	_reload_btn.position = Vector2(vp.x - 216, vp.y - 98)
+	_crouch_btn.position = Vector2(vp.x - 216, vp.y - 152)
+	_med_btn.position = Vector2(vp.x - 294, vp.y - 102)
+	_food_btn.position = Vector2(vp.x - 294, vp.y - 160)
+	_anti_btn.position = Vector2(vp.x - 366, vp.y - 102)
+	_revive_btn.position = Vector2(vp.x * 0.5 - 79, vp.y - 180)
 
 
 func set_paused(p: bool) -> void:
@@ -265,7 +279,7 @@ func show_match_over(winner_text: String, winner_col: Color, body_text: String) 
 	_over_body.text = body_text
 	_over_panel.visible = true
 	_revive_btn.visible = false
-	_spectate_bar.visible = false
+	_spectate_pill.visible = false
 
 
 func add_kill_feed(msg: String, col: Color = Color.WHITE) -> void:
@@ -287,11 +301,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
 		if ev.pressed:
-			if ev.position.x < vp.x * 0.38 and ev.position.y > vp.y * 0.34 and _left_touch_id == -1:
+			if ev.position.x < vp.x * 0.36 and ev.position.y > vp.y * 0.34 and _left_touch_id == -1:
 				_left_touch_id = ev.index
 				_left_center = ev.position
 				_left_knob = Vector2.ZERO
-			elif ev.position.x >= vp.x * 0.38 and _look_touch_id == -1 and not _over_btn(ev.position):
+			elif ev.position.x >= vp.x * 0.36 and _look_touch_id == -1 and not _over_btn(ev.position):
 				_look_touch_id = ev.index
 		else:
 			if ev.index == _left_touch_id:
@@ -313,7 +327,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _over_btn(p: Vector2) -> bool:
-	for b in [_fire_btn, _jump_btn, _reload_btn, _med_btn, _food_btn, _anti_btn, _revive_btn, _cam_btn, _gfx_btn, _mute_btn, _pause_btn]:
+	for b in [_fire_btn, _ads_btn, _jump_btn, _crouch_btn, _reload_btn, _med_btn, _food_btn, _anti_btn, _revive_btn, _cam_btn, _gfx_btn, _mute_btn, _pause_btn]:
 		if b.visible and b.get_global_rect().has_point(p):
 			return true
 	return false
@@ -332,8 +346,10 @@ func _process(delta: float) -> void:
 		var p = game_ref.player_entity
 		if p:
 			var alive: bool = (p.state == 0) and not _over_panel.visible
-			for b in [_fire_btn, _jump_btn, _reload_btn, _med_btn, _food_btn, _anti_btn]:
+			for b in [_fire_btn, _ads_btn, _jump_btn, _crouch_btn, _reload_btn, _med_btn, _food_btn, _anti_btn]:
 				b.visible = alive
+			_ads_btn.text = "SCOPE\nON" if p.ads else "SCOPE"
+			_crouch_btn.text = "STAND" if p.crouching else "CROUCH"
 			_med_btn.text = "MED\n%d" % p.medkit_count
 			_food_btn.text = "FOOD\n%d" % p.food_count
 			_anti_btn.text = "CURE\n%d" % p.antidote_count
@@ -345,10 +361,10 @@ func _process(delta: float) -> void:
 				action_revive_changed.emit(false)
 			if p.state == 2 and not _over_panel.visible:
 				var spec = game_ref.get_spectate_target()
-				_spectate_bar.visible = true
+				_spectate_pill.visible = true
 				_spectate_lbl.text = "SPECTATING: %s" % (spec.display_name if spec else "TEAM OUT")
 			else:
-				_spectate_bar.visible = false
+				_spectate_pill.visible = false
 	queue_redraw()
 
 
@@ -361,37 +377,51 @@ func _draw() -> void:
 	var cam_target = game_ref.get_camera_target()
 	var info: Dictionary = GameConfig.get_phase_info(game_ref.match_elapsed)
 
-	# 1. Center PUBG/COD Crosshair
+	# 1. Center Crosshair / Red-Dot ADS Optic!
 	if p and p.state == 0:
 		var c := vp * 0.5
-		var cc := Color(1, 1, 1, 0.88)
+		var cc := Color(1, 1, 1, 0.90)
 		if crosshair_state == 1:
 			cc = Color(1.0, 0.24, 0.20, 0.98)
 		elif crosshair_state == 2:
-			cc = Color(0.45, 1.0, 0.22, 0.98) # ZOMBIE HEAD LOCK!
-		var gap := 7.0
-		var ln := 11.0
-		draw_line(c + Vector2(-gap - ln, 0), c + Vector2(-gap, 0), cc, 2.5)
-		draw_line(c + Vector2(gap, 0), c + Vector2(gap + ln, 0), cc, 2.5)
-		draw_line(c + Vector2(0, -gap - ln), c + Vector2(0, -gap), cc, 2.5)
-		draw_line(c + Vector2(0, gap), c + Vector2(0, gap + ln), cc, 2.5)
-		draw_circle(c, 2.2, cc)
+			cc = Color(0.42, 1.0, 0.22, 0.98)
+		if p.ads:
+			# Crisp PUBG-style Red-Dot Sight ring!
+			draw_arc(c, 52.0, 0, TAU, 32, Color(0.10, 0.12, 0.14, 0.85), 6.0)
+			draw_arc(c, 48.0, 0, TAU, 32, Color(0.45, 0.86, 1.0, 0.35), 2.0)
+			draw_circle(c, 4.0, Color(1.0, 0.18, 0.16, 0.96) if crosshair_state != 2 else Color(0.42, 1.0, 0.22, 0.98))
+		else:
+			var gap := 7.0
+			var ln := 11.0
+			draw_line(c + Vector2(-gap - ln, 0), c + Vector2(-gap, 0), cc, 2.5)
+			draw_line(c + Vector2(gap, 0), c + Vector2(gap + ln, 0), cc, 2.5)
+			draw_line(c + Vector2(0, -gap - ln), c + Vector2(0, -gap), cc, 2.5)
+			draw_line(c + Vector2(0, gap), c + Vector2(0, gap + ln), cc, 2.5)
+			draw_circle(c, 2.2, cc)
 		if crosshair_state == 2:
-			draw_string(font, c + Vector2(-42, -24), "HEADSHOT!", HORIZONTAL_ALIGNMENT_CENTER, 84, 11, Color(0.55, 1.0, 0.30))
+			draw_string(font, c + Vector2(-42, -26), "HEADSHOT!", HORIZONTAL_ALIGNMENT_CENTER, 84, 12, Color(0.55, 1.0, 0.30))
 
-	# 2. Top-center Match Timer + Phase Banner
-	var bw := 290.0
+	# 2. Top-center Match Timer + PUBG Compass strip!
+	var bw := 284.0
 	var bx := (vp.x - bw) * 0.5
 	var pcol := Color(0.24, 0.62, 0.34, 0.92)
 	if info["phase"] == GameConfig.TimePhase.DUSK: pcol = Color(0.94, 0.46, 0.12, 0.96)
 	elif info["phase"] == GameConfig.TimePhase.NIGHT: pcol = Color(0.90, 0.16, 0.18, 0.96)
 	elif info["phase"] == GameConfig.TimePhase.DAWN: pcol = Color(0.44, 0.66, 0.90, 0.92)
-	draw_rect(Rect2(bx, 10, bw, 52), Color(0.06, 0.08, 0.12, 0.80))
-	draw_rect(Rect2(bx, 10, bw, 52), pcol, false, 2.5)
-	draw_string(font, Vector2(bx, 31), "%s  •  %s" % [GameConfig.format_time(info["match_left"]), info["label"]], HORIZONTAL_ALIGNMENT_CENTER, bw, 15, Color.WHITE)
-	draw_string(font, Vector2(bx, 52), "NEXT: %s in %s" % [info["next_label"], GameConfig.format_time(info["time_to_next"])], HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(0.92, 0.94, 0.98))
+	draw_rect(Rect2(bx, 8, bw, 46), Color(0.06, 0.08, 0.12, 0.80))
+	draw_rect(Rect2(bx, 8, bw, 46), pcol, false, 2.2)
+	draw_string(font, Vector2(bx, 27), "%s  •  %s" % [GameConfig.format_time(info["match_left"]), info["label"]], HORIZONTAL_ALIGNMENT_CENTER, bw, 14, Color.WHITE)
+	draw_string(font, Vector2(bx, 46), "NEXT: %s in %s" % [info["next_label"], GameConfig.format_time(info["time_to_next"])], HORIZONTAL_ALIGNMENT_CENTER, bw, 11, Color(0.92, 0.94, 0.98))
 
-	# 3. Top-left clean status card (NO overlapping numbers!)
+	# Compact compass line below timer
+	if cam_target:
+		var yaw_deg: int = posmod(int(round(rad_to_deg(-cam_target.yaw))), 360)
+		var dirs: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+		var dname: String = dirs[int(round(float(yaw_deg) / 45.0)) % 8]
+		draw_rect(Rect2(bx + 62, 57, 160, 18), Color(0.05, 0.07, 0.10, 0.68))
+		draw_string(font, Vector2(bx + 62, 70), "◀  %s  %03d°  ▶" % [dname, yaw_deg], HORIZONTAL_ALIGNMENT_CENTER, 160, 11, Color(0.96, 0.92, 0.72))
+
+	# 3. Top-left clean status card
 	if cam_target:
 		draw_rect(Rect2(14, 10, 246, 116), Color(0.06, 0.08, 0.12, 0.80))
 		draw_string(font, Vector2(24, 29), "%s  |  K:%d  Z:%d" % [cam_target.display_name, cam_target.kills, cam_target.zombie_kills], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GameConfig.TEAM_COLORS[cam_target.team_id])
@@ -409,8 +439,12 @@ func _draw() -> void:
 		draw_rect(Rect2(24, 98, 226, 20), s_col)
 		draw_string(font, Vector2(24, 112), s_txt, HORIZONTAL_ALIGNMENT_CENTER, 226, 11, Color.WHITE)
 
-	# 4. Alerts (Infection / Anti-Teaming / Knock)
+	# 4. Alerts (Spawn Shield / Infection / Anti-Teaming / Knock)
 	var ay := 134.0
+	if p and p.state == 0 and p.spawn_shield > 0.0:
+		draw_rect(Rect2(14, ay, 246, 24), Color(0.16, 0.50, 0.88, 0.92))
+		draw_string(font, Vector2(14, ay + 17), "SPAWN SHIELD: %.0fs (LOOT SAFE!)" % ceilf(p.spawn_shield), HORIZONTAL_ALIGNMENT_CENTER, 246, 11, Color.WHITE)
+		ay += 28.0
 	if p and p.state == 0 and p.infected:
 		draw_rect(Rect2(14, ay, 246, 24), Color(0.18, 0.62, 0.22, 0.94))
 		draw_string(font, Vector2(14, ay + 17), "INFECTED! TAP CURE (ANTIDOTE)", HORIZONTAL_ALIGNMENT_CENTER, 246, 11, Color.WHITE)
@@ -427,18 +461,17 @@ func _draw() -> void:
 		draw_rect(Rect2(bx2, by2, bw2, 42), Color(0.12, 0.04, 0.04, 0.92))
 		_draw_bar(Rect2(bx2 + 8, by2 + 8, bw2 - 16, 26), p.knock_timer / GameConfig.KNOCK_BLEEDOUT_TIME, Color(0.24, 0.90, 0.52) if p.being_revived else Color(0.96, 0.22, 0.22), txt, font)
 
-	# 5. Kill feed
 	for i in range(_kill_feed.size()):
 		draw_string(font, Vector2(18, ay + 14 + i * 18), _kill_feed[i]["msg"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, _kill_feed[i]["col"])
 
-	# 6. Top-right Minimap (right-anchored below buttons!)
+	# 5. Minimap (scaled to 220x220m town!)
 	var ms := 120.0
 	var mx := vp.x - ms - 14.0
-	var my := 56.0
+	var my := 52.0
 	draw_rect(Rect2(mx, my, ms, ms), Color(0.08, 0.12, 0.09, 0.85))
-	var sc := ms / 160.0
+	var sc := ms / 220.0
 	var to_mm := func(wx: float, wz: float) -> Vector2:
-		return Vector2(mx + (wx + 80.0) * sc, my + (wz + 80.0) * sc)
+		return Vector2(mx + (wx + 110.0) * sc, my + (wz + 110.0) * sc)
 	for rd in game_ref.roads:
 		var r: Rect2 = rd
 		draw_rect(Rect2(to_mm.call(r.position.x, r.position.y), r.size * sc), Color(0.30, 0.32, 0.36))
@@ -449,15 +482,15 @@ func _draw() -> void:
 	for c in game_ref.combatants:
 		if c.state == 2:
 			continue
-		if p and c.team_id != p.team_id and c.pos.distance_to(p.pos) > 38.0:
+		if p and c.team_id != p.team_id and c.pos.distance_to(p.pos) > 48.0:
 			continue
 		draw_circle(to_mm.call(c.pos.x, c.pos.z), 3.0 if c.is_player else 2.2, GameConfig.TEAM_COLORS[c.team_id])
 	for z in game_ref.zombies:
-		if z.alive and p and z.pos.distance_to(p.pos) < 34.0:
+		if z.alive and p and z.pos.distance_to(p.pos) < 42.0:
 			draw_circle(to_mm.call(z.pos.x, z.pos.z), 2.0, Color(0.45, 1.0, 0.32))
 	draw_rect(Rect2(mx, my, ms, ms), Color(0.80, 0.85, 0.92, 0.72), false, 1.5)
 
-	# 7. Team Kill Scoreboard (below minimap)
+	# 6. Team Scoreboard
 	var scores: Array[Dictionary] = game_ref.get_team_standings()
 	var sy_pos := my + ms + 8.0
 	for i in range(scores.size()):
@@ -466,7 +499,7 @@ func _draw() -> void:
 		draw_rect(Rect2(mx, sy_pos + i * 19, 4, 17), GameConfig.TEAM_COLORS[st["team_id"]])
 		draw_string(font, Vector2(mx + 8, sy_pos + i * 19 + 12), "%s K:%d (%d)" % [GameConfig.TEAM_NAMES[st["team_id"]], st["score"], st["alive"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
-	# 8. Left Move Joystick
+	# 7. Left Move Joystick
 	if p and p.state == 0:
 		var lc := _left_center if _left_touch_id != -1 else Vector2(128, vp.y - 128)
 		draw_circle(lc, JOY_RADIUS, Color(1, 1, 1, 0.10))

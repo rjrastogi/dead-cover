@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	title_box.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "v2.0 TRUE 3D  •  PUBG/COD Style  •  LOW / MED / HIGH Scalable Graphics  •  Night Bombing & Zombies"
+	sub.text = "v3.0 PUBG EDITION  •  3D Normal-Mapped Town  •  ADS Scope & Crouch  •  Fair Burst-Fire LOS Bots"
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
 	title_box.add_child(sub)

@@ -1,6 +1,6 @@
 extends Node3D
-## DEAD COVER v2.0 — True 3D PUBG/COD Mobile style Survival Battle Royale.
-## Scalable graphics: LOW (1 GB RAM) / MEDIUM (Balanced) / HIGH (PUBG HD).
+## DEAD COVER v3.0 — PUBG Edition (True 3D, Fair LOS Burst-Fire Bots, Spawn Shield,
+## ADS Scope, Crouch, 220m PBR Normal-Mapped Town, Night Bombing, Headshot Zombies!).
 
 class Entity3D:
 	var id: int = 0
@@ -20,6 +20,10 @@ class Entity3D:
 	var armor: float = 0.0
 	var hunger: float = 100.0
 	var infected: bool = false
+	var spawn_shield: float = 0.0
+	var crouching: bool = false
+	var ads: bool = false
+
 	var knock_timer: float = 10.0
 	var revive_progress: float = 0.0
 	var being_revived: bool = false
@@ -29,14 +33,23 @@ class Entity3D:
 	var teaming_draining: bool = false
 
 	var weapon_id: String = "smg"
-	var mag_ammo: int = 30
-	var reserve_ammo: int = 90
+	var mag_ammo: int = 32
+	var reserve_ammo: int = 128
 	var fire_cd: float = 0.0
 	var reload_timer: float = 0.0
 	var muzzle_timer: float = 0.0
 	var dmg_mult: float = 1.0
 	var aim_err: float = 0.0
-	var speed: float = 6.2
+	var speed: float = 6.6
+	var bot_fire_mult: float = 1.9
+	var bot_sight: float = 36.0
+	var burst_min: int = 2
+	var burst_max: int = 4
+	var pause_min: float = 1.2
+	var pause_max: float = 2.0
+	var burst_left: int = 0
+	var burst_pause: float = 0.6
+
 	var food_count: int = 2
 	var medkit_count: int = 2
 	var antidote_count: int = 1
@@ -112,15 +125,15 @@ class Zombie3D:
 	var walk_phase: float = 0.0
 
 	func get_head_pos() -> Vector3:
-		return pos + Vector3(0, 1.82, 0)
+		return pos + Vector3(0, 1.78, 0)
 
 
 class Bomb3D:
 	var active: bool = false
 	var pos: Vector3 = Vector3.ZERO
-	var radius: float = 8.5
-	var fuse: float = 1.45
-	var max_fuse: float = 1.45
+	var radius: float = 9.0
+	var fuse: float = 1.5
+	var max_fuse: float = 1.5
 	var exploded: bool = false
 	var blast_timer: float = 0.0
 	var whistled: bool = false
@@ -149,7 +162,7 @@ var match_elapsed: float = 0.0
 var last_phase: int = GameConfig.TimePhase.DAY
 var match_over: bool = false
 var paused: bool = false
-var zombie_spawn_timer: float = 7.0
+var zombie_spawn_timer: float = 12.0
 var bomb_spawn_timer: float = 0.6
 var anti_team_tick: float = 0.0
 var next_zombie_id: int = 1
@@ -188,7 +201,7 @@ func _ready() -> void:
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.light_color = Color(1.0, 0.78, 0.34)
-	_muzzle_light.omni_range = 8.0
+	_muzzle_light.omni_range = 10.0
 	_muzzle_light.light_energy = 0.0
 	add_child(_muzzle_light)
 
@@ -196,21 +209,21 @@ func _ready() -> void:
 	_mat_tracer.albedo_color = Color(1.0, 0.90, 0.38)
 	_mat_tracer.emission_enabled = true
 	_mat_tracer.emission = Color(1.0, 0.85, 0.25)
-	_mat_tracer.emission_energy_multiplier = 2.0
+	_mat_tracer.emission_energy_multiplier = 2.4
 
 	_mat_bomb_ring = StandardMaterial3D.new()
-	_mat_bomb_ring.albedo_color = Color(1.0, 0.18, 0.14, 0.45)
+	_mat_bomb_ring.albedo_color = Color(1.0, 0.18, 0.14, 0.48)
 	_mat_bomb_ring.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat_bomb_ring.emission_enabled = true
 	_mat_bomb_ring.emission = Color(1.0, 0.18, 0.12)
-	_mat_bomb_ring.emission_energy_multiplier = 1.4
+	_mat_bomb_ring.emission_energy_multiplier = 1.6
 
 	_mat_fire = StandardMaterial3D.new()
 	_mat_fire.albedo_color = Color(1.0, 0.56, 0.14, 0.92)
 	_mat_fire.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat_fire.emission_enabled = true
 	_mat_fire.emission = Color(1.0, 0.45, 0.08)
-	_mat_fire.emission_energy_multiplier = 3.2
+	_mat_fire.emission_energy_multiplier = 3.6
 
 	_init_bomb_pool()
 	_setup_hud()
@@ -218,15 +231,16 @@ func _ready() -> void:
 	_spawn_initial_loot()
 	_apply_quality()
 	AudioManager.play_bgm("bgm_day")
-	_hud.add_kill_feed("SWIPE RIGHT TO LOOK • FIRE BUTTON • HEADSHOT ZOMBIES!", Color(1.0, 0.88, 0.45))
+	_hud.add_kill_feed("8s SPAWN SHIELD! LOOT FIRST — BOTS USE REAL LINE-OF-SIGHT!", Color(0.56, 0.92, 1.0))
 
 
 func _setup_environment() -> void:
 	_sky_mat = ProceduralSkyMaterial.new()
-	_sky_mat.sky_top_color = Color(0.24, 0.48, 0.82)
-	_sky_mat.sky_horizon_color = Color(0.72, 0.82, 0.92)
-	_sky_mat.ground_bottom_color = Color(0.24, 0.28, 0.20)
-	_sky_mat.ground_horizon_color = Color(0.58, 0.62, 0.54)
+	_sky_mat.sky_top_color = Color(0.22, 0.46, 0.82)
+	_sky_mat.sky_horizon_color = Color(0.74, 0.82, 0.90)
+	_sky_mat.ground_bottom_color = Color(0.20, 0.24, 0.18)
+	_sky_mat.ground_horizon_color = Color(0.56, 0.60, 0.52)
+	_sky_mat.sun_angle_max = 12.0
 
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
@@ -235,19 +249,19 @@ func _setup_environment() -> void:
 	_env.background_mode = Environment.BG_SKY
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_env.ambient_light_energy = 0.82
+	_env.ambient_light_energy = 0.85
 	_env.fog_enabled = true
-	_env.fog_light_color = Color(0.72, 0.80, 0.88)
-	_env.fog_density = 0.0095
+	_env.fog_light_color = Color(0.74, 0.80, 0.88)
+	_env.fog_density = 0.0044
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = _env
 	add_child(_world_env)
 
 	_sun = DirectionalLight3D.new()
-	_sun.rotation_degrees = Vector3(-48, 36, 0)
-	_sun.light_energy = 1.25
-	_sun.light_color = Color(1.0, 0.95, 0.86)
+	_sun.rotation_degrees = Vector3(-42, 38, 0)
+	_sun.light_energy = 1.35
+	_sun.light_color = Color(1.0, 0.94, 0.82)
 	add_child(_sun)
 
 
@@ -262,8 +276,8 @@ func _init_bomb_pool() -> void:
 		var b := Bomb3D.new()
 		b.ring_mesh = MeshInstance3D.new()
 		var rm := CylinderMesh.new()
-		rm.top_radius = 8.5
-		rm.bottom_radius = 8.5
+		rm.top_radius = 9.0
+		rm.bottom_radius = 9.0
 		rm.height = 0.08
 		b.ring_mesh.mesh = rm
 		b.ring_mesh.material_override = _mat_bomb_ring
@@ -273,13 +287,13 @@ func _init_bomb_pool() -> void:
 		b.bomb_mesh = MeshInstance3D.new()
 		var bm := CapsuleMesh.new()
 		bm.radius = 0.35
-		bm.height = 1.4
+		bm.height = 1.5
 		b.bomb_mesh.mesh = bm
 		var mm := StandardMaterial3D.new()
 		mm.albedo_color = Color(0.18, 0.18, 0.20)
 		mm.emission_enabled = true
 		mm.emission = Color(1.0, 0.45, 0.12)
-		mm.emission_energy_multiplier = 1.5
+		mm.emission_energy_multiplier = 1.8
 		b.bomb_mesh.material_override = mm
 		b.bomb_mesh.visible = false
 		add_child(b.bomb_mesh)
@@ -288,8 +302,8 @@ func _init_bomb_pool() -> void:
 		var fm := SphereMesh.new()
 		fm.radius = 1.0
 		fm.height = 2.0
-		fm.radial_segments = 10
-		fm.rings = 6
+		fm.radial_segments = 12
+		fm.rings = 7
 		b.fire_mesh.mesh = fm
 		b.fire_mesh.material_override = _mat_fire
 		b.fire_mesh.visible = false
@@ -297,7 +311,7 @@ func _init_bomb_pool() -> void:
 
 		b.flash_light = OmniLight3D.new()
 		b.flash_light.light_color = Color(1.0, 0.56, 0.16)
-		b.flash_light.omni_range = 24.0
+		b.flash_light.omni_range = 28.0
 		b.flash_light.light_energy = 0.0
 		add_child(b.flash_light)
 		bombs.append(b)
@@ -319,6 +333,15 @@ func _setup_hud() -> void:
 	cl.add_child(_hud)
 	_hud.action_reload.connect(_on_player_reload)
 	_hud.action_jump.connect(_on_player_jump)
+	_hud.action_crouch_toggle.connect(func():
+		if player_entity and player_entity.state == 0:
+			player_entity.crouching = not player_entity.crouching
+	)
+	_hud.action_ads_toggle.connect(func():
+		if player_entity and player_entity.state == 0:
+			player_entity.ads = not player_entity.ads
+			AudioManager.play_sfx("sfx_click", -6.0)
+	)
 	_hud.action_medkit.connect(_on_player_medkit)
 	_hud.action_food.connect(_on_player_food)
 	_hud.action_antidote.connect(_on_player_antidote)
@@ -367,28 +390,36 @@ func _spawn_teams() -> void:
 			var stats := GameConfig.get_bot_stats(c.is_enemy_bot)
 			if c.is_player:
 				c.max_hp = 100.0
-				c.armor = 35.0
-				c.speed = 6.6
-				c.weapon_id = "smg"
+				c.armor = 50.0 # Solid starting Level-2 vest!
+				c.speed = 6.8
+				c.weapon_id = "rifle"
+				c.spawn_shield = GameConfig.SPAWN_SHIELD_SEC
 			else:
 				c.max_hp = 100.0 * float(stats["hp_mult"])
 				c.dmg_mult = float(stats["dmg_mult"])
 				c.aim_err = float(stats["aim_err"])
 				c.speed = float(stats["speed"])
-				c.weapon_id = "smg" if (c.is_enemy_bot and GameConfig.bot_difficulty >= 1 and m % 2 == 0) else "pistol"
+				c.bot_fire_mult = float(stats["fire_mult"])
+				c.bot_sight = float(stats["sight"])
+				c.burst_min = int(stats["burst_min"])
+				c.burst_max = int(stats["burst_max"])
+				c.pause_min = float(stats["pause_min"])
+				c.pause_max = float(stats["pause_max"])
+				c.burst_pause = randf_range(0.8, 1.8)
+				c.weapon_id = "smg" if (c.is_enemy_bot and GameConfig.bot_difficulty >= 2) else "pistol"
 			c.hp = c.max_hp
 			var w := c.get_weapon()
 			c.mag_ammo = int(w["mag"])
 			c.reserve_ammo = int(w["mag"]) * 4
 
-			var off := Vector3(cos(m * 1.57) * 2.4, 0.2, sin(m * 1.57) * 2.4)
+			var off := Vector3(cos(m * 1.57) * 2.8, 0.2, sin(m * 1.57) * 2.8)
 			var body := CharacterBody3D.new()
 			body.collision_layer = 2
 			body.collision_mask = 1
 			body.position = anchor + off
 			var cs := CollisionShape3D.new()
 			var cap := CapsuleShape3D.new()
-			cap.radius = 0.48
+			cap.radius = 0.46
 			cap.height = 1.85
 			cs.shape = cap
 			cs.position.y = 0.92
@@ -410,8 +441,8 @@ func _spawn_initial_loot() -> void:
 	for i in range(loot_spawns.size()):
 		_spawn_loot(table[i % table.size()], loot_spawns[i])
 	if player_entity:
-		_spawn_loot("rifle", player_entity.pos + Vector3(3.2, 0.4, -2.0))
-		_spawn_loot("antidote", player_entity.pos + Vector3(-2.6, 0.4, -2.2))
+		_spawn_loot("medkit", player_entity.pos + Vector3(3.4, 0.4, -2.2))
+		_spawn_loot("antidote", player_entity.pos + Vector3(-2.8, 0.4, -2.4))
 
 
 func _spawn_loot(kind: String, pos: Vector3) -> void:
@@ -438,7 +469,6 @@ func _physics_process(delta: float) -> void:
 			anti_team_tick = 0.0
 		_check_win_conditions()
 
-	# Fade bullet tracers
 	for i in range(tracers.size() - 1, -1, -1):
 		tracers[i]["t"] -= dt
 		if tracers[i]["t"] <= 0.0:
@@ -446,7 +476,6 @@ func _physics_process(delta: float) -> void:
 				tracers[i]["mesh"].queue_free()
 			tracers.remove_at(i)
 
-	# Spin loot lightly
 	var t_ms := Time.get_ticks_msec() * 0.002
 	for it in loot_items:
 		if not it["picked"] and is_instance_valid(it["mesh"]):
@@ -457,7 +486,7 @@ func _physics_process(delta: float) -> void:
 	_flash_alpha = maxf(0.0, _flash_alpha - dt * 2.4)
 	_red_flash.color = Color(0.95, 0.12, 0.10, _flash_alpha)
 
-	_update_camera()
+	_update_camera(dt)
 
 
 func _update_phase_sky_and_events(dt: float) -> void:
@@ -471,7 +500,7 @@ func _update_phase_sky_and_events(dt: float) -> void:
 				_hud.add_kill_feed("SHAAM WARNING! BOMBING IN 30 SEC — GET UNDER A ROOF!", Color(1.0, 0.62, 0.22))
 			GameConfig.TimePhase.NIGHT:
 				AudioManager.play_bgm("bgm_night")
-				_hud.add_kill_feed("NIGHT BOMBING STARTED! HIDE IN HOUSE / BUS / CHHATRI!", Color(1.0, 0.28, 0.28))
+				_hud.add_kill_feed("NIGHT BOMBING! HIDE IN HOUSE / BUS / CHHATRI!", Color(1.0, 0.28, 0.28))
 				bomb_spawn_timer = 0.25
 			GameConfig.TimePhase.DAWN:
 				AudioManager.play_bgm("bgm_day")
@@ -479,30 +508,29 @@ func _update_phase_sky_and_events(dt: float) -> void:
 			GameConfig.TimePhase.DAY:
 				_hud.add_kill_feed("DAY 2 BEGINS! MOST KILLS WINS AT 10:00!", Color(0.56, 1.0, 0.62))
 
-	# Smooth 3D Sky & Sun transitions
-	var target_top := Color(0.24, 0.48, 0.82)
-	var target_hor := Color(0.72, 0.82, 0.92)
-	var target_sun_e := 1.25
-	var target_amb := 0.82
+	var target_top := Color(0.22, 0.46, 0.82)
+	var target_hor := Color(0.74, 0.82, 0.90)
+	var target_sun_e := 1.35
+	var target_amb := 0.85
 	var lamp_e := 0.2
 	match ph:
 		GameConfig.TimePhase.DUSK:
 			target_top = Color(0.28, 0.22, 0.36)
 			target_hor = Color(0.95, 0.44, 0.16)
-			target_sun_e = 0.68
+			target_sun_e = 0.72
 			target_amb = 0.56
-			lamp_e = 2.0
+			lamp_e = 2.2
 		GameConfig.TimePhase.NIGHT:
 			target_top = Color(0.03, 0.04, 0.10)
 			target_hor = Color(0.10, 0.10, 0.18)
 			target_sun_e = 0.18
-			target_amb = 0.26
-			lamp_e = 3.5
+			target_amb = 0.28
+			lamp_e = 4.0
 		GameConfig.TimePhase.DAWN:
 			target_top = Color(0.32, 0.30, 0.52)
 			target_hor = Color(0.96, 0.62, 0.46)
-			target_sun_e = 0.78
-			target_amb = 0.60
+			target_sun_e = 0.82
+			target_amb = 0.62
 			lamp_e = 1.2
 
 	_sky_mat.sky_top_color = _sky_mat.sky_top_color.lerp(target_top, dt * 1.4)
@@ -528,12 +556,20 @@ func _update_phase_sky_and_events(dt: float) -> void:
 			_trigger_bomb()
 
 
+func _has_los(from_pos: Vector3, to_pos: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1)
+	var hit := space.intersect_ray(q)
+	return hit.is_empty()
+
+
 func _update_combatants(dt: float) -> void:
 	for c in combatants:
 		if c.state == 2:
 			continue
 		c.fire_cd = maxf(0.0, c.fire_cd - dt)
 		c.muzzle_timer = maxf(0.0, c.muzzle_timer - dt)
+		c.spawn_shield = maxf(0.0, c.spawn_shield - dt)
 		c.rig["muzzle"].visible = c.muzzle_timer > 0.0
 		c.being_revived = false
 
@@ -562,25 +598,30 @@ func _update_combatants(dt: float) -> void:
 		else:
 			_drive_bot(c, dt)
 
-		# Gravity
 		if not c.node.is_on_floor():
 			c.node.velocity.y -= 18.0 * dt
 		c.node.move_and_slide()
 		c.pos = c.node.position
-		c.pos.x = clampf(c.pos.x, -78.5, 78.5)
-		c.pos.z = clampf(c.pos.z, -78.5, 78.5)
+		c.pos.x = clampf(c.pos.x, -108.0, 108.0)
+		c.pos.z = clampf(c.pos.z, -108.0, 108.0)
 		c.node.position = c.pos
 		c.node.rotation.y = c.yaw
 
-		# Animate limbs & knock pose
 		var spd := Vector2(c.node.velocity.x, c.node.velocity.z).length()
 		if spd > 0.3:
 			c.walk_phase += dt * 11.0
 		var sw := sin(c.walk_phase) * minf(0.55, spd * 0.09)
 		c.rig["leg_l"].rotation.x = sw
 		c.rig["leg_r"].rotation.x = -sw
-		c.rig["body"].rotation.x = (PI * 0.42) if c.state == 1 else 0.0
-		c.rig["body"].position.y = -0.35 if c.state == 1 else 0.0
+		if c.state == 1:
+			c.rig["body"].rotation.x = PI * 0.42
+			c.rig["body"].position.y = -0.35
+		elif c.crouching:
+			c.rig["body"].rotation.x = 0.0
+			c.rig["body"].position.y = -0.42
+		else:
+			c.rig["body"].rotation.x = 0.0
+			c.rig["body"].position.y = 0.0
 		c.rig["gun_pivot"].rotation.x = c.pitch if c.state == 0 else 0.0
 
 		if c.state == 0:
@@ -611,10 +652,10 @@ func _update_combatants(dt: float) -> void:
 
 
 func _drive_player(c: Entity3D, _dt: float) -> void:
-	# Swipe look delta
 	var ld: Vector2 = _hud.consume_look_delta()
-	c.yaw -= ld.x * GameConfig.look_sensitivity
-	c.pitch = clampf(c.pitch - ld.y * GameConfig.look_sensitivity, -0.78, 0.72)
+	var sens := GameConfig.look_sensitivity * (0.55 if c.ads else 1.0)
+	c.yaw -= ld.x * sens
+	c.pitch = clampf(c.pitch - ld.y * sens, -0.78, 0.72)
 
 	var mv: Vector2 = _hud.move_vec
 	if mv.length() < 0.08:
@@ -623,13 +664,18 @@ func _drive_player(c: Entity3D, _dt: float) -> void:
 		mv = Vector2(kx, ky).limit_length(1.0)
 	var forward := Vector3(-sin(c.yaw), 0, -cos(c.yaw))
 	var right := Vector3(cos(c.yaw), 0, -sin(c.yaw))
-	var sp := (1.8 if c.state == 1 else (c.speed * (0.82 if c.hunger < 15.0 else 1.0)))
+	var sp := c.speed
+	if c.state == 1:
+		sp = 1.8
+	elif c.crouching or c.ads:
+		sp *= 0.62
+	elif c.hunger < 15.0:
+		sp *= 0.82
 	var wdir: Vector3 = (right * mv.x - forward * mv.y) * sp
 	c.node.velocity.x = wdir.x
 	c.node.velocity.z = wdir.z
 
 	if c.state == 0:
-		# Update crosshair lock feedback!
 		_update_crosshair_state()
 		if _hud.fire_held or kb_fire:
 			_fire_player_ray(c)
@@ -642,14 +688,14 @@ func _update_crosshair_state() -> void:
 	for z in zombies:
 		if not z.alive:
 			continue
-		if _ray_sphere_hit(origin, dir, z.get_head_pos(), 0.44, 65.0) > 0.0:
+		if _ray_sphere_hit(origin, dir, z.get_head_pos(), 0.44, 85.0) > 0.0:
 			state = 2
 			break
 	if state == 0:
 		for c in combatants:
 			if c.state == 2 or c.team_id == 0:
 				continue
-			if _ray_sphere_hit(origin, dir, c.pos + Vector3(0, 1.15, 0), 0.72, 65.0) > 0.0:
+			if _ray_sphere_hit(origin, dir, c.pos + Vector3(0, 1.15, 0), 0.72, 85.0) > 0.0:
 				state = 1
 				break
 	_hud.crosshair_state = state
@@ -670,10 +716,13 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 			c.node.velocity.z = 0
 		return
 
+	# Realistic burst-fire & pause cooldown (NO non-stop laser bots!)
+	c.burst_pause = maxf(0.0, c.burst_pause - dt)
 	c.ai_timer -= dt
 	var move_v := Vector3.ZERO
+
 	if c.ai_timer <= 0.0:
-		c.ai_timer = 0.28 + randf() * 0.16
+		c.ai_timer = 0.34 + randf() * 0.22
 		if c.infected and c.antidote_count > 0:
 			c.use_antidote()
 		if c.hp < c.max_hp * 0.55 and c.medkit_count > 0:
@@ -687,7 +736,8 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 		var need_sh: bool = (info["phase"] == GameConfig.TimePhase.DUSK or info["phase"] == GameConfig.TimePhase.NIGHT)
 		var ka := _nearest_knocked_ally(c)
 		c.ai_fire = false
-		if ka != null and ka.pos.distance_to(c.pos) < 18.0:
+
+		if ka != null and ka.pos.distance_to(c.pos) < 22.0:
 			c.revive_target_id = ka.id
 			c.ai_target_pos = ka.pos
 		else:
@@ -695,10 +745,14 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 			if need_sh and not c.inside_shelter:
 				c.ai_target_pos = get_nearest_shelter_pos(c.pos)
 			else:
-				var en := _nearest_enemy(c, 36.0)
+				var eye := c.pos + Vector3(0, 1.45, 0)
+				# Opening 22s grace period: bots patrol & loot peacefully instead of spawn-rushing!
+				var en: Entity3D = null
+				if match_elapsed >= GameConfig.BOT_GRACE_PERIOD_SEC:
+					en = _nearest_visible_enemy(c, c.bot_sight, eye)
 				var zb := _nearest_zombie(c, 22.0)
-				if zb != null and (en == null or zb.pos.distance_to(c.pos) < 11.0):
-					var aim := zb.get_head_pos() - (c.pos + Vector3(0, 1.4, 0))
+				if zb != null and _has_los(eye, zb.get_head_pos()):
+					var aim := zb.get_head_pos() - eye
 					c.yaw = atan2(-aim.x, -aim.z)
 					c.ai_fire = true
 					c.ai_target_pos = c.pos
@@ -706,9 +760,16 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 					var d := en.pos - c.pos
 					c.yaw = atan2(-d.x, -d.z)
 					c.ai_fire = true
-					c.ai_target_pos = en.pos if (not need_sh and d.length() > 14.0) else c.pos
-				elif c.pos.distance_to(c.ai_target_pos) < 3.0:
-					c.ai_target_pos = Vector3(randf_range(-62, 62), 0, randf_range(-62, 62))
+					if not need_sh and d.length() > 16.0:
+						c.ai_target_pos = en.pos
+					elif d.length() < 9.0:
+						c.ai_target_pos = c.pos - d.normalized() * 6.0
+					else:
+						# Strafe side-to-side like a real player!
+						var strafe := Vector3(-d.z, 0, d.x).normalized() * (1.0 if (c.id % 2 == 0) else -1.0)
+						c.ai_target_pos = c.pos + strafe * 5.0
+				elif c.pos.distance_to(c.ai_target_pos) < 3.5:
+					c.ai_target_pos = Vector3(randf_range(-90, 90), 0, randf_range(-90, 90))
 
 	var dv := c.ai_target_pos - c.pos
 	dv.y = 0
@@ -719,39 +780,48 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 			c.yaw = atan2(-nd.x, -nd.z)
 	c.node.velocity.x = move_v.x
 	c.node.velocity.z = move_v.z
-	if c.ai_fire:
+
+	if c.ai_fire and c.burst_pause <= 0.0:
+		if c.burst_left <= 0:
+			c.burst_left = randi_range(c.burst_min, c.burst_max)
 		_fire_bot_ray(c)
 
 
 func _fire_player_ray(c: Entity3D) -> void:
-	var dir := -_cam.global_transform.basis.z
-	_do_fire(c, _cam.global_position, dir)
+	_do_fire(c, _cam.global_position, -_cam.global_transform.basis.z)
 
 
 func _fire_bot_ray(c: Entity3D) -> void:
-	var origin := c.pos + Vector3(0, 1.42, 0)
-	var dir := Vector3(-sin(c.yaw), 0, -cos(c.yaw))
-	var en := _nearest_enemy(c, 38.0)
+	var origin := c.pos + Vector3(0, 1.45, 0)
+	var en := _nearest_visible_enemy(c, c.bot_sight, origin)
 	var zb := _nearest_zombie(c, 22.0)
-	if zb != null and (en == null or zb.pos.distance_to(c.pos) < 11.0):
+	var dir := Vector3(-sin(c.yaw), 0, -cos(c.yaw))
+	if zb != null and _has_los(origin, zb.get_head_pos()):
 		dir = (zb.get_head_pos() - origin).normalized()
 	elif en != null:
 		dir = ((en.pos + Vector3(0, 1.15, 0)) - origin).normalized()
-	dir = dir.rotated(Vector3.UP, randf_range(-c.aim_err, c.aim_err))
-	_do_fire(c, origin, dir)
-
-
-func _do_fire(c: Entity3D, origin: Vector3, base_dir: Vector3) -> void:
-	if c.fire_cd > 0.0 or c.reload_timer > 0.0:
+	else:
+		# Do NOT fire blindly at walls!
+		c.ai_fire = false
 		return
+	dir = dir.rotated(Vector3.UP, randf_range(-c.aim_err, c.aim_err))
+	if _do_fire(c, origin, dir):
+		c.burst_left -= 1
+		if c.burst_left <= 0:
+			c.burst_pause = randf_range(c.pause_min, c.pause_max)
+
+
+func _do_fire(c: Entity3D, origin: Vector3, base_dir: Vector3) -> bool:
+	if c.fire_cd > 0.0 or c.reload_timer > 0.0:
+		return false
 	if c.mag_ammo <= 0:
 		c.start_reload()
 		if c.is_player:
 			AudioManager.play_sfx("sfx_reload", -3.0)
-		return
+		return false
 	var w := c.get_weapon()
 	c.mag_ammo -= 1
-	c.fire_cd = float(w["fire_rate"])
+	c.fire_cd = float(w["fire_rate"]) * (1.0 if c.is_player else c.bot_fire_mult)
 	c.muzzle_timer = 0.06
 	c.last_fight_time = match_elapsed
 	c.teaming_timer = 0.0
@@ -759,16 +829,18 @@ func _do_fire(c: Entity3D, origin: Vector3, base_dir: Vector3) -> void:
 
 	var muzzle_pos: Vector3 = c.rig["muzzle"].global_position
 	if c.is_player:
-		shake_mag = maxf(shake_mag, 0.09)
+		shake_mag = maxf(shake_mag, 0.04 if c.ads else 0.08)
 		if bool(GameConfig.get_quality_preset()["dynamic_lights"]):
 			_muzzle_light.global_position = muzzle_pos
-			_muzzle_light.light_energy = 2.6
+			_muzzle_light.light_energy = 2.8
 
 	var rng_max := float(w["range"])
 	var dmg := float(w["dmg"]) * c.dmg_mult
+	var spr := float(w["ads_spread"]) if c.ads else float(w["spread"])
+	if c.crouching:
+		spr *= 0.65
 	var space := get_world_3d().direct_space_state
 	for _p in range(int(w["pellets"])):
-		var spr := float(w["spread"])
 		var d := (base_dir + Vector3(randf_range(-spr, spr), randf_range(-spr * 0.6, spr * 0.6), randf_range(-spr, spr))).normalized()
 		var end_pt := origin + d * rng_max
 
@@ -777,9 +849,7 @@ func _do_fire(c: Entity3D, origin: Vector3, base_dir: Vector3) -> void:
 		var best_t := rng_max
 		if not wall_res.is_empty():
 			best_t = origin.distance_to(wall_res["position"])
-			end_pt = wall_res["position"]
 
-		# Check Zombies (HEADSHOT ONLY!)
 		var hit_z: Zombie3D = null
 		var hit_head := false
 		for z in zombies:
@@ -827,9 +897,16 @@ func _do_fire(c: Entity3D, origin: Vector3, base_dir: Vector3) -> void:
 			elif c.is_player:
 				AudioManager.play_sfx("sfx_body_ping", -5.0)
 
-	AudioManager.play_sfx(w["sfx"], -2.0 if c.is_player else -12.0, randf_range(0.95, 1.05))
+	# Quiet distant bot shots so audio stays crisp & pleasant!
+	var dist_to_cam := c.pos.distance_to(_cam.global_position)
+	if c.is_player:
+		AudioManager.play_sfx(w["sfx"], -2.0, randf_range(0.95, 1.05))
+	elif dist_to_cam < 58.0:
+		AudioManager.play_sfx(w["sfx"], lerpf(-8.0, -24.0, dist_to_cam / 58.0), randf_range(0.92, 1.08))
+
 	if c.mag_ammo == 0 and c.reserve_ammo > 0:
 		c.start_reload()
+	return true
 
 
 func _ray_sphere_hit(ro: Vector3, rd: Vector3, center: Vector3, rad: float, max_d: float) -> float:
@@ -847,17 +924,17 @@ func _ray_sphere_hit(ro: Vector3, rd: Vector3, center: Vector3, rad: float, max_
 
 func _spawn_tracer(a: Vector3, b: Vector3) -> void:
 	var dist := a.distance_to(b)
-	if dist < 0.3 or tracers.size() >= 22:
+	if dist < 0.3 or tracers.size() >= 24:
 		return
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.05, 0.05, dist)
+	bm.size = Vector3(0.045, 0.045, dist)
 	mi.mesh = bm
 	mi.material_override = _mat_tracer
 	add_child(mi)
 	mi.global_position = (a + b) * 0.5
 	mi.look_at(b, Vector3.UP)
-	tracers.append({"mesh": mi, "t": 0.07})
+	tracers.append({"mesh": mi, "t": 0.065})
 
 
 func _spawn_random_zombie() -> void:
@@ -870,9 +947,9 @@ func _spawn_random_zombie() -> void:
 	var target := get_camera_target()
 	var base := target.pos if target else Vector3.ZERO
 	var ang := randf() * TAU
-	var pos := base + Vector3(cos(ang), 0, sin(ang)) * randf_range(16.0, 34.0)
-	pos.x = clampf(pos.x, -72, 72)
-	pos.z = clampf(pos.z, -72, 72)
+	var pos := base + Vector3(cos(ang), 0, sin(ang)) * randf_range(18.0, 38.0)
+	pos.x = clampf(pos.x, -100, 100)
+	pos.z = clampf(pos.z, -100, 100)
 	pos.y = 0.2
 
 	var z := Zombie3D.new()
@@ -880,7 +957,7 @@ func _spawn_random_zombie() -> void:
 	next_zombie_id += 1
 	z.hp = GameConfig.ZOMBIE_HP
 	z.max_hp = GameConfig.ZOMBIE_HP
-	z.speed = randf_range(3.1, 4.1)
+	z.speed = randf_range(3.0, 3.9)
 
 	var body := CharacterBody3D.new()
 	body.collision_layer = 4
@@ -888,10 +965,10 @@ func _spawn_random_zombie() -> void:
 	body.position = pos
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.45
-	cap.height = 1.85
+	cap.radius = 0.44
+	cap.height = 1.82
 	cs.shape = cap
-	cs.position.y = 0.92
+	cs.position.y = 0.91
 	body.add_child(cs)
 	z.rig = ModelFactory3D.build_zombie()
 	body.add_child(z.rig["root"])
@@ -937,7 +1014,7 @@ func _update_zombies(dt: float) -> void:
 				z.node.velocity.x = 0
 				z.node.velocity.z = 0
 				if z.attack_cd <= 0.0:
-					z.attack_cd = 1.15
+					z.attack_cd = 1.25
 					z.claw_timer = 0.28
 					var was_inf := best.infected
 					best.infected = true
@@ -979,12 +1056,12 @@ func _trigger_bomb() -> void:
 	for c in combatants:
 		if c.state != 2:
 			alive_list.append(c)
-	var pos := Vector3(randf_range(-68, 68), 0, randf_range(-68, 68))
+	var pos := Vector3(randf_range(-95, 95), 0, randf_range(-95, 95))
 	if not alive_list.is_empty() and randf() < 0.72:
 		var pick := alive_list[randi() % alive_list.size()]
-		pos = pick.pos + Vector3(randf_range(-13, 13), 0, randf_range(-13, 13))
-	pos.x = clampf(pos.x, -72, 72)
-	pos.z = clampf(pos.z, -72, 72)
+		pos = pick.pos + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14))
+	pos.x = clampf(pos.x, -100, 100)
+	pos.z = clampf(pos.z, -100, 100)
 	pos.y = 0.08
 	for b in bombs:
 		if not b.active:
@@ -992,11 +1069,11 @@ func _trigger_bomb() -> void:
 			b.exploded = false
 			b.whistled = false
 			b.pos = pos
-			b.fuse = 1.45
-			b.max_fuse = 1.45
+			b.fuse = 1.5
+			b.max_fuse = 1.5
 			b.ring_mesh.position = pos
 			b.ring_mesh.visible = true
-			b.bomb_mesh.position = pos + Vector3(0, 38, 0)
+			b.bomb_mesh.position = pos + Vector3(0, 42, 0)
 			b.bomb_mesh.visible = true
 			b.fire_mesh.visible = false
 			return
@@ -1010,26 +1087,26 @@ func _update_bombs(dt: float) -> void:
 		if not b.exploded:
 			b.fuse -= dt
 			var frac := clampf(b.fuse / b.max_fuse, 0.0, 1.0)
-			b.bomb_mesh.position = b.pos + Vector3(0, 38.0 * frac, 0)
+			b.bomb_mesh.position = b.pos + Vector3(0, 42.0 * frac, 0)
 			if not b.whistled and b.fuse <= 1.05:
 				b.whistled = true
 				AudioManager.play_sfx("sfx_bomb_whistle", -8.0)
 			if b.fuse <= 0.0:
 				b.exploded = true
-				b.blast_timer = 0.55
+				b.blast_timer = 0.58
 				b.ring_mesh.visible = false
 				b.bomb_mesh.visible = false
 				b.fire_mesh.position = b.pos + Vector3(0, 1.6, 0)
 				b.fire_mesh.visible = true
 				if dyn_lights:
-					b.flash_light.position = b.pos + Vector3(0, 3.0, 0)
-					b.flash_light.light_energy = 8.0
+					b.flash_light.position = b.pos + Vector3(0, 3.2, 0)
+					b.flash_light.light_energy = 10.0
 				var cam_t := get_camera_target()
 				var muffled := (cam_t != null and cam_t.inside_shelter)
 				AudioManager.play_sfx("sfx_boom_muffled" if muffled else "sfx_boom", -2.0)
-				if b.pos.distance_to(_cam.global_position) < 38.0:
-					shake_mag = maxf(shake_mag, 0.25 if muffled else 0.55)
-				# Damage ONLY exposed combatants (ZOMBIES ARE 100% BOMB-PROOF!)
+				if b.pos.distance_to(_cam.global_position) < 44.0:
+					shake_mag = maxf(shake_mag, 0.22 if muffled else 0.52)
+				# ZOMBIES ARE 100% BOMB-PROOF!
 				for c in combatants:
 					if c.state == 2 or c.inside_shelter:
 						continue
@@ -1038,10 +1115,10 @@ func _update_bombs(dt: float) -> void:
 						_apply_damage(c, 58.0 * (1.0 - (d / b.radius) * 0.45), -1, true)
 		else:
 			b.blast_timer -= dt
-			var a := clampf(b.blast_timer / 0.55, 0.0, 1.0)
-			var sc := lerpf(b.radius * 0.9, 1.2, a)
+			var a := clampf(b.blast_timer / 0.58, 0.0, 1.0)
+			var sc := lerpf(b.radius * 0.92, 1.2, a)
 			b.fire_mesh.scale = Vector3(sc, sc * 0.72, sc)
-			b.flash_light.light_energy = 8.0 * a if dyn_lights else 0.0
+			b.flash_light.light_energy = 10.0 * a if dyn_lights else 0.0
 			if b.blast_timer <= 0.0:
 				b.active = false
 				b.fire_mesh.visible = false
@@ -1080,6 +1157,8 @@ func _check_anti_teaming(dt: float) -> void:
 func _apply_damage(c: Entity3D, dmg: float, attacker_id: int, show_flash: bool) -> void:
 	if c.state == 2 or dmg <= 0.0:
 		return
+	if c.spawn_shield > 0.0:
+		return # Spawn shield protects player during first 8 seconds!
 	if attacker_id >= 0:
 		c.last_attacker_id = attacker_id
 	var actual := dmg
@@ -1194,7 +1273,7 @@ func _check_loot_pickup(c: Entity3D) -> void:
 	for it in loot_items:
 		if it["picked"]:
 			continue
-		if c.pos.distance_to(it["pos"]) <= 1.85:
+		if c.pos.distance_to(it["pos"]) <= 1.95:
 			it["picked"] = true
 			if is_instance_valid(it["mesh"]):
 				it["mesh"].visible = false
@@ -1202,7 +1281,7 @@ func _check_loot_pickup(c: Entity3D) -> void:
 				"food": c.food_count += 1
 				"medkit": c.medkit_count += 1
 				"antidote": c.antidote_count += 1
-				"ammo": c.reserve_ammo += 28
+				"ammo": c.reserve_ammo += 30
 				"vest": c.armor = minf(100.0, c.armor + 50.0)
 				_: c.equip_weapon(it["kind"])
 			if c.is_player:
@@ -1253,25 +1332,27 @@ func get_spectate_target() -> Entity3D:
 	return mates[spectate_idx]
 
 
-func _update_camera() -> void:
+func _update_camera(dt: float) -> void:
 	var t := get_camera_target()
 	if t == null:
 		return
 	var shake := Vector3(randf_range(-shake_mag, shake_mag), randf_range(-shake_mag, shake_mag), 0)
-	var is_local_fpp := GameConfig.fpp_mode and t.is_player and t.state == 0
+	var target_fov := 36.0 if (t.is_player and t.ads and t.state == 0) else 68.0
+	_cam.fov = lerpf(_cam.fov, target_fov, clampf(dt * 12.0, 0.0, 1.0))
+
+	var is_local_fpp := (GameConfig.fpp_mode or t.ads) and t.is_player and t.state == 0
 	if t.rig.has("head"):
 		t.rig["head"].visible = not is_local_fpp
 		t.rig["torso"].visible = not is_local_fpp
 
+	var crouch_off := -0.45 if t.crouching else 0.0
 	if is_local_fpp:
-		var eye := t.pos + Vector3(0, 1.72, 0)
-		_cam.global_position = eye + shake * 0.25
+		_cam.global_position = t.pos + Vector3(0, 1.68 + crouch_off, 0) + shake * 0.2
 		_cam.rotation = Vector3(t.pitch, t.yaw, 0)
 	else:
-		# PUBG Mobile style over-the-shoulder TPP with wall collision!
-		var pivot := t.pos + Vector3(0, 1.95 if t.state == 0 else 1.25, 0)
+		var pivot := t.pos + Vector3(0, (1.92 + crouch_off) if t.state == 0 else 1.25, 0)
 		var basis := Basis.from_euler(Vector3(t.pitch, t.yaw, 0))
-		var desired := pivot + basis * Vector3(0.68, 0.36, 4.7)
+		var desired := pivot + basis * Vector3(0.68, 0.36, 4.6)
 		var space := get_world_3d().direct_space_state
 		var q := PhysicsRayQueryParameters3D.create(pivot, desired, 1)
 		var res := space.intersect_ray(q)
@@ -1279,7 +1360,7 @@ func _update_camera() -> void:
 		if not res.is_empty():
 			var hit_p: Vector3 = res["position"]
 			final_pos = hit_p + (pivot - hit_p).normalized() * 0.35
-		_cam.global_position = final_pos + shake * 0.25
+		_cam.global_position = final_pos + shake * 0.22
 		_cam.rotation = Vector3(t.pitch, t.yaw, 0)
 
 
@@ -1338,14 +1419,14 @@ func _nearest_knocked_ally(c: Entity3D) -> Entity3D:
 	return best
 
 
-func _nearest_enemy(c: Entity3D, max_d: float) -> Entity3D:
+func _nearest_visible_enemy(c: Entity3D, max_d: float, eye: Vector3) -> Entity3D:
 	var best: Entity3D = null
 	var bd := max_d
 	for o in combatants:
 		if o.team_id == c.team_id or o.state == 2:
 			continue
 		var d := c.pos.distance_to(o.pos)
-		if d < bd:
+		if d < bd and _has_los(eye, o.pos + Vector3(0, 1.15, 0)):
 			bd = d
 			best = o
 	return best
@@ -1369,11 +1450,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_R: _on_player_reload()
 			KEY_SPACE: _on_player_jump()
+			KEY_C:
+				if player_entity and player_entity.state == 0:
+					player_entity.crouching = not player_entity.crouching
+			KEY_Q:
+				if player_entity and player_entity.state == 0:
+					player_entity.ads = not player_entity.ads
 			KEY_1: _on_player_medkit()
 			KEY_2: _on_player_food()
 			KEY_3: _on_player_antidote()
-			KEY_V:
-				GameConfig.fpp_mode = not GameConfig.fpp_mode
+			KEY_V: GameConfig.fpp_mode = not GameConfig.fpp_mode
 			KEY_ESCAPE: _toggle_pause()
 
 
@@ -1384,6 +1470,7 @@ func _on_player_reload() -> void:
 
 func _on_player_jump() -> void:
 	if player_entity and player_entity.state == 0 and player_entity.node.is_on_floor():
+		player_entity.crouching = false
 		player_entity.node.velocity.y = 7.4
 
 

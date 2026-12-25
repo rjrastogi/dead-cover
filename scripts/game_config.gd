@@ -1,9 +1,9 @@
 extends Node
-## Central configuration for DEAD COVER v2.0 (Scalable 3D PUBG/COD Survival BR).
+## Central configuration for DEAD COVER v3.0 — PUBG Edition (Rich 3D + Fair Tactical Bots).
 
-# 3D world bounds (160m x 160m realistic Indian town & highway!)
-const MAP_HALF: float = 80.0
-const MAP_SIZE: Vector2 = Vector2(160.0, 160.0) # helper for minimap compatibility
+# Bigger PUBG-style 220m x 220m map!
+const MAP_HALF: float = 110.0
+const MAP_SIZE: Vector2 = Vector2(220.0, 220.0)
 
 # Exact 10-minute match cycle:
 # 4:00 Day 1 -> 0:30 Dusk (Shaam) -> 1:00 Night Bombing -> 0:30 Dawn (Bhor) -> 4:00 Day 2
@@ -16,88 +16,96 @@ const MATCH_DURATION: float = 600.0
 enum TimePhase { DAY, DUSK, NIGHT, DAWN }
 enum GraphicsQuality { LOW, MEDIUM, HIGH }
 
-# Gameplay rules
+# Survival & fairness constants
 const MAX_HP: float = 100.0
 const MAX_HUNGER: float = 100.0
-const HUNGER_DRAIN_PER_SEC: float = 0.55
-const STARVE_HP_DRAIN: float = 2.8
-const INFECTION_HP_DRAIN: float = 4.0
+const HUNGER_DRAIN_PER_SEC: float = 0.50
+const STARVE_HP_DRAIN: float = 2.5
+const INFECTION_HP_DRAIN: float = 3.8
 const KNOCK_BLEEDOUT_TIME: float = 10.0
 const REVIVE_DURATION: float = 5.5
-const REVIVE_HP_AFTER: float = 15.0  # Low HP after revive -> must heal/eat!
-const REVIVE_RANGE: float = 3.8      # meters in 3D
+const REVIVE_HP_AFTER: float = 15.0
+const REVIVE_RANGE: float = 4.0
 
-# Anti-teaming penalty rules (meters in 3D)
-const TEAMING_DIST: float = 12.5
-const TEAMING_GRACE_SEC: float = 6.0
-const TEAMING_FIGHT_RESET_SEC: float = 5.0
-const TEAMING_HP_DRAIN: float = 5.5
+# Match opening fairness (no instant spawn deaths!)
+const SPAWN_SHIELD_SEC: float = 8.0
+const BOT_GRACE_PERIOD_SEC: float = 22.0 # Bots loot & patrol first before rushing!
+
+# Anti-teaming penalty rules
+const TEAMING_DIST: float = 13.5
+const TEAMING_GRACE_SEC: float = 6.5
+const TEAMING_FIGHT_RESET_SEC: float = 5.5
+const TEAMING_HP_DRAIN: float = 5.0
 
 # Zombie rules
-const ZOMBIE_SPAWN_MIN: float = 9.0
-const ZOMBIE_SPAWN_MAX: float = 15.0
+const ZOMBIE_SPAWN_MIN: float = 11.0
+const ZOMBIE_SPAWN_MAX: float = 18.0
 const MAX_ZOMBIES: int = 12
 const ZOMBIE_KILLS_PER_SCORE: int = 2
 const ZOMBIE_HP: float = 75.0
-const ZOMBIE_SCRATCH_DMG: float = 12.0
+const ZOMBIE_SCRATCH_DMG: float = 10.0
 
 const TEAM_COLORS: Array[Color] = [
-	Color(0.20, 0.72, 0.98),  # Team 1: BLUE (Player team)
-	Color(0.95, 0.28, 0.26),  # Team 2: RED
-	Color(0.98, 0.76, 0.16),  # Team 3: GOLD
-	Color(0.68, 0.36, 0.98),  # Team 4: VIOLET
-	Color(0.98, 0.46, 0.70),  # Team 5: CORAL
-	Color(0.22, 0.88, 0.58),  # Team 6: MINT
+	Color(0.18, 0.66, 0.94),  # Team 1: BLUE (Player team)
+	Color(0.88, 0.24, 0.22),  # Team 2: RED
+	Color(0.92, 0.70, 0.16),  # Team 3: GOLD
+	Color(0.62, 0.34, 0.90),  # Team 4: VIOLET
+	Color(0.92, 0.42, 0.64),  # Team 5: CORAL
+	Color(0.20, 0.80, 0.54),  # Team 6: MINT
 ]
 
 const TEAM_NAMES: Array[String] = ["BLUE", "RED", "GOLD", "VIOLET", "CORAL", "MINT"]
 
 const WEAPONS: Dictionary = {
 	"pistol": {
-		"name": "P9 Pistol",
-		"dmg": 19.0,
+		"name": "P92 Pistol",
+		"dmg": 18.0,
 		"fire_rate": 0.32,
-		"mag": 12,
-		"reload": 1.2,
-		"spread": 0.018,
+		"mag": 15,
+		"reload": 1.25,
+		"spread": 0.016,
+		"ads_spread": 0.005,
 		"pellets": 1,
-		"range": 55.0,
+		"range": 62.0,
 		"sfx": "sfx_pistol",
 		"color": Color(1.0, 0.92, 0.45),
 	},
 	"smg": {
-		"name": "UZ-9 SMG",
-		"dmg": 15.0,
-		"fire_rate": 0.11,
-		"mag": 30,
-		"reload": 1.5,
-		"spread": 0.036,
+		"name": "UMP-9 SMG",
+		"dmg": 16.0,
+		"fire_rate": 0.115,
+		"mag": 32,
+		"reload": 1.55,
+		"spread": 0.032,
+		"ads_spread": 0.011,
 		"pellets": 1,
-		"range": 48.0,
+		"range": 56.0,
 		"sfx": "sfx_smg",
 		"color": Color(0.55, 0.94, 1.0),
 	},
 	"shotgun": {
-		"name": "Bison SG",
-		"dmg": 13.0,
-		"fire_rate": 0.70,
+		"name": "S12K SG",
+		"dmg": 14.0,
+		"fire_rate": 0.68,
 		"mag": 6,
 		"reload": 1.85,
-		"spread": 0.095,
+		"spread": 0.085,
+		"ads_spread": 0.055,
 		"pellets": 6,
-		"range": 26.0,
+		"range": 30.0,
 		"sfx": "sfx_shotgun",
 		"color": Color(1.0, 0.65, 0.30),
 	},
 	"rifle": {
-		"name": "AK-47R",
+		"name": "AKM Rifle",
 		"dmg": 28.0,
 		"fire_rate": 0.15,
-		"mag": 26,
-		"reload": 1.8,
-		"spread": 0.018,
+		"mag": 30,
+		"reload": 1.85,
+		"spread": 0.022,
+		"ads_spread": 0.006,
 		"pellets": 1,
-		"range": 85.0,
+		"range": 98.0,
 		"sfx": "sfx_rifle",
 		"color": Color(1.0, 0.85, 0.35),
 	},
@@ -107,62 +115,42 @@ const WEAPONS: Dictionary = {
 var total_teams: int = 4
 var max_team_size: int = 3
 var add_bot_teammates: bool = true
-var bot_difficulty: int = 1        # 0 = Normal, 1 = Strong Bot, 2 = Elite Beast
+var bot_difficulty: int = 1
 var anti_team_enabled: bool = true
-var graphics_quality: int = GraphicsQuality.MEDIUM
-var fpp_mode: bool = false         # false = PUBG TPP, true = COD FPP
-var look_sensitivity: float = 0.0048
+var graphics_quality: int = GraphicsQuality.HIGH # Default HIGH for PUBG look (switchable to MED/LOW!)
+var fpp_mode: bool = false
+var look_sensitivity: float = 0.0046
 var play_mode: String = "solo"
 var player_name: String = "SURVIVOR"
 
 const DIFFICULTY_NAMES: Array[String] = ["NORMAL", "STRONG BOT", "ELITE BEAST"]
-const QUALITY_NAMES: Array[String] = ["LOW (1 GB RAM)", "MEDIUM (BALANCED)", "HIGH (PUBG HD)"]
-
-
-func _ready() -> void:
-	_auto_detect_graphics()
-
-
-func _auto_detect_graphics() -> void:
-	var mem: Dictionary = OS.get_memory_info()
-	var phys_bytes: int = int(mem.get("physical", 0))
-	if phys_bytes > 0:
-		var gb := float(phys_bytes) / (1024.0 * 1024.0 * 1024.0)
-		if gb <= 2.3:
-			graphics_quality = GraphicsQuality.LOW
-		elif gb <= 4.6:
-			graphics_quality = GraphicsQuality.MEDIUM
-		else:
-			graphics_quality = GraphicsQuality.HIGH
-	else:
-		# Conservative safe default on unknown devices
-		graphics_quality = GraphicsQuality.MEDIUM
+const QUALITY_NAMES: Array[String] = ["LOW", "MEDIUM", "HIGH (PUBG HD)"]
 
 
 func get_quality_preset() -> Dictionary:
 	match graphics_quality:
 		GraphicsQuality.LOW:
 			return {
-				"scale_3d": 0.65,
+				"scale_3d": 0.72,
 				"shadows": false,
 				"shadow_size": 512,
-				"far": 92.0,
-				"fog_density": 0.015,
+				"far": 135.0,
+				"fog_density": 0.011,
 				"max_fps": 30,
 				"dynamic_lights": false,
-				"extra_particles": false,
+				"glow": false,
 				"bomb_interval": 0.78,
 			}
 		GraphicsQuality.MEDIUM:
 			return {
-				"scale_3d": 0.85,
+				"scale_3d": 0.88,
 				"shadows": true,
 				"shadow_size": 1024,
-				"far": 135.0,
-				"fog_density": 0.0095,
+				"far": 185.0,
+				"fog_density": 0.0068,
 				"max_fps": 60,
 				"dynamic_lights": false,
-				"extra_particles": true,
+				"glow": false,
 				"bomb_interval": 0.58,
 			}
 		_:
@@ -170,12 +158,12 @@ func get_quality_preset() -> Dictionary:
 				"scale_3d": 1.0,
 				"shadows": true,
 				"shadow_size": 2048,
-				"far": 200.0,
-				"fog_density": 0.0062,
+				"far": 270.0,
+				"fog_density": 0.0044,
 				"max_fps": 60,
 				"dynamic_lights": true,
-				"extra_particles": true,
-				"bomb_interval": 0.45,
+				"glow": true,
+				"bomb_interval": 0.48,
 			}
 
 
@@ -187,10 +175,13 @@ func apply_quality_settings(vp: Viewport, sun: DirectionalLight3D, env: Environm
 	if sun:
 		sun.shadow_enabled = bool(q["shadows"])
 		if bool(q["shadows"]):
-			sun.directional_shadow_max_distance = 68.0 if graphics_quality == GraphicsQuality.MEDIUM else 110.0
+			sun.directional_shadow_max_distance = 75.0 if graphics_quality == GraphicsQuality.MEDIUM else 130.0
 	if env:
 		env.fog_density = float(q["fog_density"])
-		env.tonemap_mode = Environment.TONE_MAPPER_ACES if graphics_quality >= GraphicsQuality.HIGH else Environment.TONE_MAPPER_LINEAR
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES if graphics_quality >= GraphicsQuality.MEDIUM else Environment.TONE_MAPPER_LINEAR
+		env.glow_enabled = bool(q["glow"])
+		env.glow_intensity = 0.45
+		env.glow_bloom = 0.14
 	ProjectSettings.set_setting("rendering/lights_and_shadows/directional_shadow/size", int(q["shadow_size"]))
 
 
@@ -209,16 +200,60 @@ func get_phase_info(elapsed: float) -> Dictionary:
 
 
 func get_bot_stats(is_enemy: bool) -> Dictionary:
-	# Balanced so enemy bots feel dangerous & stronger, while player has fair fight!
+	# Realistic PUBG-style burst rhythm & fair accuracy (NO instant laser-bot deaths!)
 	if not is_enemy:
-		return {"hp_mult": 1.0, "dmg_mult": 0.90, "aim_err": 0.075, "speed": 5.5}
+		return {
+			"hp_mult": 1.0,
+			"dmg_mult": 0.55,
+			"aim_err": 0.13,
+			"speed": 5.4,
+			"burst_min": 2,
+			"burst_max": 4,
+			"pause_min": 1.1,
+			"pause_max": 1.9,
+			"fire_mult": 1.9,
+			"sight": 34.0,
+		}
 	match bot_difficulty:
-		0:
-			return {"hp_mult": 1.0, "dmg_mult": 0.65, "aim_err": 0.11, "speed": 5.1}
-		1:
-			return {"hp_mult": 1.15, "dmg_mult": 0.85, "aim_err": 0.068, "speed": 5.7}
-		_:
-			return {"hp_mult": 1.35, "dmg_mult": 1.05, "aim_err": 0.040, "speed": 6.2}
+		0: # NORMAL — very approachable
+			return {
+				"hp_mult": 0.90,
+				"dmg_mult": 0.35,
+				"aim_err": 0.19,
+				"speed": 4.8,
+				"burst_min": 2,
+				"burst_max": 3,
+				"pause_min": 1.6,
+				"pause_max": 2.6,
+				"fire_mult": 2.4,
+				"sight": 30.0,
+			}
+		1: # STRONG BOT — fair tactical challenge (NOT instant kill!)
+			return {
+				"hp_mult": 1.10,
+				"dmg_mult": 0.52,
+				"aim_err": 0.13,
+				"speed": 5.5,
+				"burst_min": 2,
+				"burst_max": 4,
+				"pause_min": 1.2,
+				"pause_max": 2.0,
+				"fire_mult": 1.95,
+				"sight": 36.0,
+			}
+		_: # ELITE BEAST — intense, smart, tough
+			return {
+				"hp_mult": 1.28,
+				"dmg_mult": 0.72,
+				"aim_err": 0.085,
+				"speed": 6.0,
+				"burst_min": 3,
+				"burst_max": 5,
+				"pause_min": 0.9,
+				"pause_max": 1.5,
+				"fire_mult": 1.6,
+				"sight": 42.0,
+			}
 
 
 static func format_time(sec: float) -> String:
