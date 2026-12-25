@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	title_box.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "v3.0 PUBG EDITION  •  3D Normal-Mapped Town  •  ADS Scope & Crouch  •  Fair Burst-Fire LOS Bots"
+	sub.text = "v4.0 BGMI REALISM  •  Sculpted PBR Soldiers & Zombies  •  Human-Like Casual Bots  •  ADS & Crouch"
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
 	title_box.add_child(sub)
@@ -291,7 +291,7 @@ func _build_ui() -> void:
 	mode_v.add_child(online_btn)
 
 	var ver := Label.new()
-	ver.text = "v2.0 TRUE 3D  •  Auto Graphics (LOW / MED / HIGH)  •  TPP / FPP  •  Godot 4.8"
+	ver.text = "v4.0 BGMI REALISM  •  Human-Like Bots  •  Auto Graphics (LOW / MED / HIGH)  •  Godot 4.8"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", Color(0.56, 0.62, 0.72))

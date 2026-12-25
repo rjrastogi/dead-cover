@@ -123,7 +123,7 @@ var look_sensitivity: float = 0.0046
 var play_mode: String = "solo"
 var player_name: String = "SURVIVOR"
 
-const DIFFICULTY_NAMES: Array[String] = ["NORMAL", "STRONG BOT", "ELITE BEAST"]
+const DIFFICULTY_NAMES: Array[String] = ["EASY BOT", "CASUAL PLAYER", "SKILLED PLAYER"]
 const QUALITY_NAMES: Array[String] = ["LOW", "MEDIUM", "HIGH (PUBG HD)"]
 
 
@@ -200,59 +200,77 @@ func get_phase_info(elapsed: float) -> Dictionary:
 
 
 func get_bot_stats(is_enemy: bool) -> Dictionary:
-	# Realistic PUBG-style burst rhythm & fair accuracy (NO instant laser-bot deaths!)
+	# Truly human-like PUBG/BGMI casual bots:
+	# - Notice delay before shooting, gradual turning, miss shots like normal players!
+	# - Retreat & heal when hurt, strafe/crouch/peek, fight each other naturally!
 	if not is_enemy:
 		return {
 			"hp_mult": 1.0,
-			"dmg_mult": 0.55,
-			"aim_err": 0.13,
-			"speed": 5.4,
-			"burst_min": 2,
-			"burst_max": 4,
-			"pause_min": 1.1,
-			"pause_max": 1.9,
-			"fire_mult": 1.9,
-			"sight": 34.0,
+			"dmg_mult": 0.34,
+			"aim_err": 0.24,
+			"vert_err": 0.14,
+			"speed": 5.0,
+			"burst_min": 1,
+			"burst_max": 3,
+			"pause_min": 1.8,
+			"pause_max": 3.2,
+			"fire_mult": 2.4,
+			"sight": 30.0,
+			"reaction_min": 0.75,
+			"reaction_max": 1.35,
+			"turn_speed": 3.4,
 		}
 	match bot_difficulty:
-		0: # NORMAL — very approachable
+		0: # NORMAL (Beginner / Very Casual)
 			return {
-				"hp_mult": 0.90,
-				"dmg_mult": 0.35,
-				"aim_err": 0.19,
-				"speed": 4.8,
-				"burst_min": 2,
-				"burst_max": 3,
-				"pause_min": 1.6,
-				"pause_max": 2.6,
-				"fire_mult": 2.4,
-				"sight": 30.0,
+				"hp_mult": 0.85,
+				"dmg_mult": 0.18,
+				"aim_err": 0.36,
+				"vert_err": 0.20,
+				"speed": 4.4,
+				"burst_min": 1,
+				"burst_max": 2,
+				"pause_min": 2.6,
+				"pause_max": 4.4,
+				"fire_mult": 3.2,
+				"sight": 26.0,
+				"reaction_min": 1.20,
+				"reaction_max": 2.00,
+				"turn_speed": 2.4,
 			}
-		1: # STRONG BOT — fair tactical challenge (NOT instant kill!)
+		1: # CASUAL PLAYER (Default — fun, realistic BGMI feel!)
 			return {
-				"hp_mult": 1.10,
-				"dmg_mult": 0.52,
-				"aim_err": 0.13,
+				"hp_mult": 0.95,
+				"dmg_mult": 0.28,
+				"aim_err": 0.27,
+				"vert_err": 0.15,
+				"speed": 4.9,
+				"burst_min": 1,
+				"burst_max": 3,
+				"pause_min": 2.0,
+				"pause_max": 3.6,
+				"fire_mult": 2.55,
+				"sight": 31.0,
+				"reaction_min": 0.85,
+				"reaction_max": 1.55,
+				"turn_speed": 3.1,
+			}
+		_: # SKILLED PLAYER (Challenging, still fair & human!)
+			return {
+				"hp_mult": 1.12,
+				"dmg_mult": 0.44,
+				"aim_err": 0.18,
+				"vert_err": 0.10,
 				"speed": 5.5,
 				"burst_min": 2,
 				"burst_max": 4,
-				"pause_min": 1.2,
-				"pause_max": 2.0,
-				"fire_mult": 1.95,
+				"pause_min": 1.4,
+				"pause_max": 2.5,
+				"fire_mult": 2.0,
 				"sight": 36.0,
-			}
-		_: # ELITE BEAST — intense, smart, tough
-			return {
-				"hp_mult": 1.28,
-				"dmg_mult": 0.72,
-				"aim_err": 0.085,
-				"speed": 6.0,
-				"burst_min": 3,
-				"burst_max": 5,
-				"pause_min": 0.9,
-				"pause_max": 1.5,
-				"fire_mult": 1.6,
-				"sight": 42.0,
+				"reaction_min": 0.55,
+				"reaction_max": 1.05,
+				"turn_speed": 4.2,
 			}
 
 

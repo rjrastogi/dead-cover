@@ -40,15 +40,24 @@ class Entity3D:
 	var muzzle_timer: float = 0.0
 	var dmg_mult: float = 1.0
 	var aim_err: float = 0.0
+	var vert_err: float = 0.0
 	var speed: float = 6.6
-	var bot_fire_mult: float = 1.9
-	var bot_sight: float = 36.0
-	var burst_min: int = 2
-	var burst_max: int = 4
-	var pause_min: float = 1.2
-	var pause_max: float = 2.0
+	var bot_fire_mult: float = 2.4
+	var bot_sight: float = 31.0
+	var burst_min: int = 1
+	var burst_max: int = 3
+	var pause_min: float = 2.0
+	var pause_max: float = 3.6
 	var burst_left: int = 0
-	var burst_pause: float = 0.6
+	var burst_pause: float = 1.2
+	var reaction_min: float = 0.85
+	var reaction_max: float = 1.55
+	var reaction_timer: float = 0.0
+	var turn_speed: float = 3.1
+	var target_yaw: float = 0.0
+	var flinch_timer: float = 0.0
+	var spotted_id: int = -1
+	var retreating: bool = false
 
 	var food_count: int = 2
 	var medkit_count: int = 2
@@ -253,6 +262,9 @@ func _setup_environment() -> void:
 	_env.fog_enabled = true
 	_env.fog_light_color = Color(0.74, 0.80, 0.88)
 	_env.fog_density = 0.0044
+	_env.adjustment_enabled = true
+	_env.adjustment_contrast = 1.08
+	_env.adjustment_saturation = 0.94
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = _env
@@ -398,6 +410,7 @@ func _spawn_teams() -> void:
 				c.max_hp = 100.0 * float(stats["hp_mult"])
 				c.dmg_mult = float(stats["dmg_mult"])
 				c.aim_err = float(stats["aim_err"])
+				c.vert_err = float(stats["vert_err"])
 				c.speed = float(stats["speed"])
 				c.bot_fire_mult = float(stats["fire_mult"])
 				c.bot_sight = float(stats["sight"])
@@ -405,8 +418,11 @@ func _spawn_teams() -> void:
 				c.burst_max = int(stats["burst_max"])
 				c.pause_min = float(stats["pause_min"])
 				c.pause_max = float(stats["pause_max"])
-				c.burst_pause = randf_range(0.8, 1.8)
-				c.weapon_id = "smg" if (c.is_enemy_bot and GameConfig.bot_difficulty >= 2) else "pistol"
+				c.reaction_min = float(stats["reaction_min"])
+				c.reaction_max = float(stats["reaction_max"])
+				c.turn_speed = float(stats["turn_speed"])
+				c.burst_pause = randf_range(1.2, 2.4)
+				c.weapon_id = "pistol" # Bots loot better guns like real players!
 			c.hp = c.max_hp
 			var w := c.get_weapon()
 			c.mag_ammo = int(w["mag"])
@@ -710,23 +726,23 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 			var nd := d.normalized()
 			c.node.velocity.x = nd.x * 1.6
 			c.node.velocity.z = nd.z * 1.6
-			c.yaw = atan2(-nd.x, -nd.z)
+			c.yaw = lerp_angle(c.yaw, atan2(-nd.x, -nd.z), clampf(dt * 3.5, 0.0, 1.0))
 		else:
 			c.node.velocity.x = 0
 			c.node.velocity.z = 0
 		return
 
-	# Realistic burst-fire & pause cooldown (NO non-stop laser bots!)
+	# Smooth human-like timers
 	c.burst_pause = maxf(0.0, c.burst_pause - dt)
+	c.reaction_timer = maxf(0.0, c.reaction_timer - dt)
+	c.flinch_timer = maxf(0.0, c.flinch_timer - dt)
 	c.ai_timer -= dt
-	var move_v := Vector3.ZERO
 
 	if c.ai_timer <= 0.0:
-		c.ai_timer = 0.34 + randf() * 0.22
+		c.ai_timer = 0.42 + randf() * 0.28
+		c.crouching = false
 		if c.infected and c.antidote_count > 0:
 			c.use_antidote()
-		if c.hp < c.max_hp * 0.55 and c.medkit_count > 0:
-			c.use_medkit()
 		if c.hunger < 45.0 and c.food_count > 0:
 			c.use_food()
 		if c.mag_ammo == 0:
@@ -736,8 +752,19 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 		var need_sh: bool = (info["phase"] == GameConfig.TimePhase.DUSK or info["phase"] == GameConfig.TimePhase.NIGHT)
 		var ka := _nearest_knocked_ally(c)
 		c.ai_fire = false
+		c.retreating = false
 
-		if ka != null and ka.pos.distance_to(c.pos) < 22.0:
+		# Human instinct: retreat to cover & crouch-heal when hurt!
+		if c.hp < c.max_hp * 0.58 and c.medkit_count > 0:
+			c.retreating = true
+			c.revive_target_id = -1
+			if not c.inside_shelter:
+				c.ai_target_pos = get_nearest_shelter_pos(c.pos)
+			else:
+				c.ai_target_pos = c.pos
+				c.crouching = true
+				c.use_medkit()
+		elif ka != null and ka.pos.distance_to(c.pos) < 22.0:
 			c.revive_target_id = ka.id
 			c.ai_target_pos = ka.pos
 		else:
@@ -746,42 +773,70 @@ func _drive_bot(c: Entity3D, dt: float) -> void:
 				c.ai_target_pos = get_nearest_shelter_pos(c.pos)
 			else:
 				var eye := c.pos + Vector3(0, 1.45, 0)
-				# Opening 22s grace period: bots patrol & loot peacefully instead of spawn-rushing!
+				# Opening grace period: bots calmly loot & patrol like normal players!
 				var en: Entity3D = null
 				if match_elapsed >= GameConfig.BOT_GRACE_PERIOD_SEC:
 					en = _nearest_visible_enemy(c, c.bot_sight, eye)
-				var zb := _nearest_zombie(c, 22.0)
+				var zb := _nearest_zombie(c, 20.0)
 				if zb != null and _has_los(eye, zb.get_head_pos()):
 					var aim := zb.get_head_pos() - eye
-					c.yaw = atan2(-aim.x, -aim.z)
+					c.target_yaw = atan2(-aim.x, -aim.z)
+					if c.spotted_id != (10000 + zb.id):
+						c.spotted_id = 10000 + zb.id
+						c.reaction_timer = randf_range(c.reaction_min, c.reaction_max)
 					c.ai_fire = true
-					c.ai_target_pos = c.pos
+					# Back up nervously when zombie is close
+					if zb.pos.distance_to(c.pos) < 7.0:
+						c.ai_target_pos = c.pos - aim.normalized() * 5.0
+					else:
+						c.ai_target_pos = c.pos
 				elif en != null:
 					var d := en.pos - c.pos
-					c.yaw = atan2(-d.x, -d.z)
+					c.target_yaw = atan2(-d.x, -d.z)
+					if c.spotted_id != en.id:
+						# FIRST-SPOT HUMAN REACTION DELAY! (Never instant snap-fire!)
+						c.spotted_id = en.id
+						c.reaction_timer = randf_range(c.reaction_min, c.reaction_max)
+						c.burst_pause = maxf(c.burst_pause, 0.35)
 					c.ai_fire = true
-					if not need_sh and d.length() > 16.0:
+					if randf() < 0.25:
+						c.crouching = true
+					if not need_sh and d.length() > 19.0:
 						c.ai_target_pos = en.pos
 					elif d.length() < 9.0:
 						c.ai_target_pos = c.pos - d.normalized() * 6.0
 					else:
-						# Strafe side-to-side like a real player!
-						var strafe := Vector3(-d.z, 0, d.x).normalized() * (1.0 if (c.id % 2 == 0) else -1.0)
-						c.ai_target_pos = c.pos + strafe * 5.0
-				elif c.pos.distance_to(c.ai_target_pos) < 3.5:
-					c.ai_target_pos = Vector3(randf_range(-90, 90), 0, randf_range(-90, 90))
+						var strafe := Vector3(-d.z, 0, d.x).normalized() * (1.0 if ((c.id + int(match_elapsed)) % 2 == 0) else -1.0)
+						c.ai_target_pos = c.pos + strafe * 4.5
+				else:
+					c.spotted_id = -1
+					# Wander/loot casually between houses & roads like real players
+					if c.pos.distance_to(c.ai_target_pos) < 3.5:
+						if randf() < 0.45 and not shelters.is_empty():
+							var sh_r: Rect2 = shelters[randi() % shelters.size()]["rect"]
+							var cp := sh_r.get_center()
+							c.ai_target_pos = Vector3(cp.x + randf_range(-4, 4), 0, cp.y + randf_range(-4, 4))
+						else:
+							c.ai_target_pos = Vector3(randf_range(-92, 92), 0, randf_range(-92, 92))
 
 	var dv := c.ai_target_pos - c.pos
 	dv.y = 0
+	var move_v := Vector3.ZERO
 	if dv.length() > 2.2:
 		var nd := dv.normalized()
-		move_v = nd * c.speed
+		var sp := c.speed * (0.65 if c.crouching else (1.05 if c.retreating else 1.0))
+		move_v = nd * sp
 		if not c.ai_fire:
-			c.yaw = atan2(-nd.x, -nd.z)
+			c.target_yaw = atan2(-nd.x, -nd.z)
 	c.node.velocity.x = move_v.x
 	c.node.velocity.z = move_v.z
 
-	if c.ai_fire and c.burst_pause <= 0.0:
+	# Gradual human turning speed (NO instant snapping!)
+	c.yaw = lerp_angle(c.yaw, c.target_yaw, clampf(dt * c.turn_speed, 0.0, 1.0))
+
+	# Only shoot AFTER reaction delay, burst pause, and facing roughly toward target!
+	var yaw_diff := absf(angle_difference(c.yaw, c.target_yaw))
+	if c.ai_fire and not c.retreating and c.reaction_timer <= 0.0 and c.burst_pause <= 0.0 and yaw_diff < 0.34:
 		if c.burst_left <= 0:
 			c.burst_left = randi_range(c.burst_min, c.burst_max)
 		_fire_bot_ray(c)
@@ -794,17 +849,29 @@ func _fire_player_ray(c: Entity3D) -> void:
 func _fire_bot_ray(c: Entity3D) -> void:
 	var origin := c.pos + Vector3(0, 1.45, 0)
 	var en := _nearest_visible_enemy(c, c.bot_sight, origin)
-	var zb := _nearest_zombie(c, 22.0)
+	var zb := _nearest_zombie(c, 20.0)
 	var dir := Vector3(-sin(c.yaw), 0, -cos(c.yaw))
+	var dist := 12.0
 	if zb != null and _has_los(origin, zb.get_head_pos()):
 		dir = (zb.get_head_pos() - origin).normalized()
+		dist = origin.distance_to(zb.get_head_pos())
 	elif en != null:
 		dir = ((en.pos + Vector3(0, 1.15, 0)) - origin).normalized()
+		dist = origin.distance_to(en.pos)
 	else:
-		# Do NOT fire blindly at walls!
 		c.ai_fire = false
 		return
-	dir = dir.rotated(Vector3.UP, randf_range(-c.aim_err, c.aim_err))
+
+	# Human miss wobble: horizontal + vertical + moving penalty + flinch penalty + long-range inaccuracy!
+	var moving_pen := 0.09 if Vector2(c.node.velocity.x, c.node.velocity.z).length() > 1.2 else 0.0
+	var flinch_pen := 0.18 if c.flinch_timer > 0.0 else 0.0
+	var range_pen := clampf((dist - 16.0) * 0.008, 0.0, 0.16)
+	var h_err := c.aim_err + moving_pen + flinch_pen + range_pen
+	var v_err := c.vert_err + moving_pen * 0.5 + flinch_pen * 0.5
+	dir = dir.rotated(Vector3.UP, randf_range(-h_err, h_err))
+	dir.y = clampf(dir.y + randf_range(-v_err, v_err), -0.5, 0.5)
+	dir = dir.normalized()
+
 	if _do_fire(c, origin, dir):
 		c.burst_left -= 1
 		if c.burst_left <= 0:
@@ -1167,6 +1234,10 @@ func _apply_damage(c: Entity3D, dmg: float, attacker_id: int, show_flash: bool) 
 		c.armor -= absorb
 		actual -= absorb
 	c.hp -= actual
+	if show_flash and not c.is_player:
+		c.flinch_timer = 0.9
+		if c.reaction_timer <= 0.0 and randf() < 0.45:
+			c.burst_pause = maxf(c.burst_pause, 0.45)
 	if show_flash and c.is_player:
 		_flash_alpha = maxf(_flash_alpha, 0.34)
 	if c.hp <= 0.0:
