@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; DEAD COVER — 1 GB RAM Optimized 2D Survival + Battle Royale
+; DEAD COVER v2.0 — Scalable 3D Survival Battle Royale (LOW / MEDIUM / HIGH)
 
 config_version=5
 
@@ -40,4 +40,4 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=1
-environment/defaults/default_clear_color=Color(0.08, 0.09, 0.12, 1)
+environment/defaults/default_clear_color=Color(0.10, 0.14, 0.20, 1)

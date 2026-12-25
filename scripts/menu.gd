@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	title_box.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "10-Min Survival Battle Royale  •  Night Bombing  •  Headshot-Only Zombies  •  1 GB RAM Ready"
+	sub.text = "v2.0 TRUE 3D  •  PUBG/COD Style  •  LOW / MED / HIGH Scalable Graphics  •  Night Bombing & Zombies"
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
 	title_box.add_child(sub)
@@ -229,13 +229,26 @@ func _build_ui() -> void:
 	)
 	toggles.add_child(_antiteam_btn)
 
-	_lowfx_btn = _make_button("", Color(0.20, 0.26, 0.36), Color(0.45, 0.68, 0.94), 15, Vector2(0, 44))
+	var gfx_row := HBoxContainer.new()
+	gfx_row.add_theme_constant_override("separation", 10)
+	cfg_v.add_child(gfx_row)
+
+	_lowfx_btn = _make_button("", Color(0.20, 0.24, 0.38), Color(0.55, 0.72, 0.98), 15, Vector2(0, 44))
+	_lowfx_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lowfx_btn.pressed.connect(func():
 		AudioManager.play_sfx("sfx_click")
-		GameConfig.low_fx_mode = not GameConfig.low_fx_mode
+		GameConfig.graphics_quality = (GameConfig.graphics_quality + 1) % 3
 		_refresh_labels()
 	)
-	cfg_v.add_child(_lowfx_btn)
+	gfx_row.add_child(_lowfx_btn)
+
+	var cam_btn := _make_button("CAM: TPP (PUBG)", Color(0.18, 0.30, 0.34), Color(0.38, 0.88, 0.86), 15, Vector2(180, 44))
+	cam_btn.pressed.connect(func():
+		AudioManager.play_sfx("sfx_click")
+		GameConfig.fpp_mode = not GameConfig.fpp_mode
+		cam_btn.text = "CAM: FPP (COD)" if GameConfig.fpp_mode else "CAM: TPP (PUBG)"
+	)
+	gfx_row.add_child(cam_btn)
 
 	# Right panel: Modes & Play button
 	var mode_v := VBoxContainer.new()
@@ -278,7 +291,7 @@ func _build_ui() -> void:
 	mode_v.add_child(online_btn)
 
 	var ver := Label.new()
-	ver.text = "v1.0 Phase 1  •  Team Blue (You) vs Enemy Bot Squads  •  Godot 4.8"
+	ver.text = "v2.0 TRUE 3D  •  Auto Graphics (LOW / MED / HIGH)  •  TPP / FPP  •  Godot 4.8"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", Color(0.56, 0.62, 0.72))
@@ -341,7 +354,7 @@ func _refresh_labels() -> void:
 	else:
 		_teammate_btn.text = "MY TEAM: PURE SOLO"
 	_antiteam_btn.text = "ANTI-TEAMING: %s" % ("ON" if GameConfig.anti_team_enabled else "OFF")
-	_lowfx_btn.text = "LOW-FX (1 GB RAM MODE): %s" % ("ON" if GameConfig.low_fx_mode else "OFF")
+	_lowfx_btn.text = "GFX: %s" % GameConfig.QUALITY_NAMES[GameConfig.graphics_quality]
 
 
 func _show_modal(t: String, b: String) -> void:
